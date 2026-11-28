@@ -1,0 +1,40 @@
+# AOC Slurm execution profile (Snakemake >= 8, snakemake-executor-plugin-slurm).
+# Each rule is submitted as its own Slurm job, so independent selection
+# analyses run in parallel across nodes.
+#
+# Usage (from a login node, inside the AOC environment):
+#   snakemake --profile profiles/slurm --config samples_csv=samples.csv
+#
+# Edit slurm_partition / slurm_account for your cluster.
+executor: slurm
+jobs: 100
+latency-wait: 120
+keep-going: true
+rerun-incomplete: true
+printshellcmds: true
+show-failed-logs: true
+retries: 1
+
+default-resources:
+  # slurm_partition: "your-partition"
+  # slurm_account: "your-account"
+  mem_mb: 4000
+  runtime: 240   # minutes
+
+set-resources:
+  # MACSE sets mem_mb itself from config (macse_mem_mb / Slurm detection).
+  macse:
+    runtime: 1440
+  # GARD runs under MPI: one rank per Slurm task, `mpirun -np {threads}`.
+  # Keep `tasks` equal to `gard_processors` in config/config.yaml.
+  recombination:
+    tasks: 4
+    cpus_per_task: 1
+    mem_mb: 16000
+    runtime: 2880
+  MEME_partition:
+    runtime: 1440
+  RELAX_partition:
+    runtime: 1440
+  BUSTEDS_MH_partition:
+    runtime: 1440

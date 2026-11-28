@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Python dependencies
+        # Mirrors the Python pins in envs/AOC.yaml (scientific binaries are
+        # not needed for unit tests or dry runs).
+        run: |
+          python -m pip install --upgrade pip
+          pip install "snakemake==9.27.2" "snakemake-executor-plugin-slurm==2.8.0" \
+            "pandas==3.1.1" "statsmodels==0.15.0" "biopython==1.88" \
+            "altair==6.3.0" "vl-convert-python==1.9.0.post1" pytest
+      - name: Unit tests
+        run: pytest -q tests
+      - name: Snakemake dry run (local profile)
+        run: |
+          snakemake -s workflow/Snakefile --profile profiles/local -n \
+            --config samples_csv=tests/data/tiny_samples.csv outdir=ci_dry_run
+      - name: Snakemake dry run (slurm profile)
+        run: |
+          snakemake -s workflow/Snakefile --profile profiles/slurm -n \
+            --config samples_csv=tests/data/tiny_samples.csv outdir=ci_dry_run
+
+  lockfile:
+    # Fails if envs/AOC.yaml changed without regenerating the lockfile.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check lockfile matches environment spec
+        run: |
+          pipx run conda-lock --version
+          pipx run conda-lock lock --check-input-hash \
+            -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml \
+            -p linux-64 -p osx-64 -p osx-arm64
+          git diff --exit-code envs/AOC.conda-lock.yml
+
+  end-to-end:
+    # Full tiny-dataset run with real HyPhy/MACSE/FastTree from the lockfile.
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'e2e')
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+      - name: Create locked environment
+        run: |
+          conda install -y -n base -c conda-forge conda-lock
+          conda-lock install --name AOC envs/AOC.conda-lock.yml
+      - name: Installation test
+        run: |
+          conda activate AOC
+          bash tests/test_installation.sh
