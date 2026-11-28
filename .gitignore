@@ -16,3 +16,6 @@ workflow/notebooks/.ipynb_checkpoints/**
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
+
+# Installation test output
+tests/tmp_output/

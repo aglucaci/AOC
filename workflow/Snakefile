@@ -56,12 +56,6 @@ TN93_CLUSTER_PY    = config.get("tn93_cluster_py", "scripts/tn93_cluster.py")
 GARD_PROCESSORS = int(config.get("gard_processors", 4))
 PRESERVE_TEST_SEQUENCES_RAW = config.get("preserve_test_sequences", False)
 
-# Summarizer scripts (from your Snakefile_SummarizeResults)
-# If these scripts differ in your repo, update paths in config.yaml
-MERGE_FEL_PY  = config.get("merge_fel_py",  "scripts/MergeFELResults.py")
-MERGE_MEME_PY = config.get("merge_meme_py", "scripts/MergeMEMEResults.py")
-EXEC_SUMMARY_PY = config.get("exec_summary_py", "scripts/ExecutiveSummary.py")
-
 # Logging
 LOGDIR = os.path.join(str(OUTROOT), "logs")
 os.makedirs(LOGDIR, exist_ok=True)
@@ -558,13 +552,11 @@ rule recombination:
         gard_json=os.path.join(str(OUTROOT), "sequences", "{sequence}", "{sequence}.RD.SA.codons.cln.fa.cluster.fasta.GARD.json"),
         bestgard=os.path.join(str(OUTROOT), "sequences", "{sequence}", "{sequence}.RD.SA.codons.cln.fa.cluster.fasta.best-gard"),
     threads: GARD_PROCESSORS
-    params:
-        processors=GARD_PROCESSORS
     log:
         os.path.join(LOGDIR, "recombination.{sequence}.log")
     shell:
         r"""
-        {MPIRUN} -np {params.processors} {HYPHY_MPI} GARD --alignment {input.msa} --rv GDD --output {output.gard_json} --mode Faster ENV='TOLERATE_NUMERICAL_ERRORS=1;' \
+        {MPIRUN} -np {threads} {HYPHY_MPI} GARD --alignment {input.msa} --rv GDD --output {output.gard_json} --mode Faster ENV='TOLERATE_NUMERICAL_ERRORS=1;' \
           > {log} 2>&1
         """
 
@@ -1606,13 +1598,18 @@ rule SelectionOverviewTable:
                 })
 
             elif test == "CFEL":
+                # A parse failure must not look like "no significant sites":
+                # record a missing value and log the reason instead of 0.
                 try:
                     headers = [x[0] for x in data["MLE"]["headers"]]
                     df = pd.DataFrame(data["MLE"]["content"]["0"], columns=headers)
                     pcol = next((c for c in headers if "p-value" in c.lower()), None)
-                    sig = int((pd.to_numeric(df[pcol], errors="coerce") <= 0.10).sum()) if pcol else 0
-                except Exception:
-                    sig = 0
+                    if pcol is None:
+                        raise KeyError("no p-value column in CFEL MLE headers")
+                    sig = int((pd.to_numeric(df[pcol], errors="coerce") <= 0.10).sum())
+                except (KeyError, IndexError, TypeError, ValueError) as e:
+                    print(f"[WARN] CFEL parse failed for {wildcards.sample} partition {partition}: {e!r}", file=sys.stderr)
+                    sig = None
                 rows.append({
                     "sample": wildcards.sample,
                     "partition": partition,
@@ -1640,30 +1637,23 @@ rule executive_summary:
     run:
         os.makedirs(os.path.dirname(output.html), exist_ok=True)
         logp = log[0] if hasattr(log, "__iter__") else str(log)
-        if os.path.exists(EXEC_SUMMARY_PY):
-            shell(
-                f"python {EXEC_SUMMARY_PY} "
-                f"--fel {input.fel} --meme {input.meme} --out {output.html} "
-                f"> {logp} 2>&1"
-            )
-        else:
-            fel = pd.read_csv(input.fel) if os.path.exists(input.fel) else pd.DataFrame()
-            meme = pd.read_csv(input.meme) if os.path.exists(input.meme) else pd.DataFrame()
-            overview = pd.read_csv(input.overview) if os.path.exists(input.overview) else pd.DataFrame()
-            fel_sig = int((fel.get("adjusted_p-value", pd.Series(dtype=float)) <= 0.10).sum()) if not fel.empty else 0
-            meme_sig = int((meme.get("adjusted_p-value", pd.Series(dtype=float)) <= 0.10).sum()) if not meme.empty else 0
-            overview_html = overview.to_html(index=False) if not overview.empty else "<p>No overview metrics available.</p>"
-            with open(output.html, "w") as fh:
-                fh.write(f"""<html><body>
-                <h1>Executive Summary: {wildcards.sample}</h1>
-                <p>FEL significant sites (FDR <= 0.10): {fel_sig}</p>
-                <p>MEME significant sites (FDR <= 0.10): {meme_sig}</p>
-                <h2>Selection overview</h2>
-                {overview_html}
-                <h2>Plots</h2>
-                <p><img src="../visualizations/{wildcards.sample}.FEL.merged.png" width="1200"></p>
-                <p><img src="../visualizations/{wildcards.sample}.MEME.merged.png" width="1200"></p>
-                </body></html>""")
+        fel = pd.read_csv(input.fel) if os.path.exists(input.fel) else pd.DataFrame()
+        meme = pd.read_csv(input.meme) if os.path.exists(input.meme) else pd.DataFrame()
+        overview = pd.read_csv(input.overview) if os.path.exists(input.overview) else pd.DataFrame()
+        fel_sig = int((fel.get("adjusted_p-value", pd.Series(dtype=float)) <= 0.10).sum()) if not fel.empty else 0
+        meme_sig = int((meme.get("adjusted_p-value", pd.Series(dtype=float)) <= 0.10).sum()) if not meme.empty else 0
+        overview_html = overview.to_html(index=False) if not overview.empty else "<p>No overview metrics available.</p>"
+        with open(output.html, "w") as fh:
+            fh.write(f"""<html><body>
+            <h1>Executive Summary: {wildcards.sample}</h1>
+            <p>FEL significant sites (FDR <= 0.10): {fel_sig}</p>
+            <p>MEME significant sites (FDR <= 0.10): {meme_sig}</p>
+            <h2>Selection overview</h2>
+            {overview_html}
+            <h2>Plots</h2>
+            <p><img src="../visualizations/{wildcards.sample}.FEL.merged.png" width="1200"></p>
+            <p><img src="../visualizations/{wildcards.sample}.MEME.merged.png" width="1200"></p>
+            </body></html>""")
 
 ###############################################################################
 # End of file

@@ -95,6 +95,15 @@ cd AOC
 bash install.sh AOC envs/AOC.yaml
 ```
 
+### Optional: Exact, locked environment
+
+`envs/AOC.conda-lock.yml` records the exact package builds AOC is tested with
+(linux-64, osx-64, osx-arm64):
+
+```bash
+conda-lock install --name AOC envs/AOC.conda-lock.yml
+```
+
 ### Optional: Force a frontend
 
 ```bash
@@ -279,7 +288,20 @@ bash tests/test_installation.sh
 
 ---
 
-## HPC Execution (SLURM Example)
+## HPC Execution (Slurm)
+
+**Recommended: native Slurm executor.** Run from a login node inside the AOC
+environment; Snakemake submits each rule as its own Slurm job, so selection
+analyses for different partitions run in parallel across nodes:
+
+```bash
+bash run_AOC.sh --samples samples.csv --profile profiles/slurm
+```
+
+Edit `profiles/slurm/config.v8+.yaml` to set your partition/account and
+per-rule memory and runtime.
+
+**Single allocation (legacy).** Run the whole workflow inside one Slurm job:
 
 ```bash
 sbatch submit_AOC.slurm
