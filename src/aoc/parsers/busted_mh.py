@@ -1,8 +1,10 @@
-"""Helpers for summarizing BUSTED-S-MH JSON output.
+"""BUSTED-S-MH (BUSTED with SRV and multiple hits) gene-level table."""
 
-Importable from tests (``scripts.busteds_mh``) and from the workflow
-(``workflow/rules/common.smk``) so there is a single implementation.
-"""
+from __future__ import annotations
+
+import pandas as pd
+
+from .common import is_skipped
 
 
 def _legacy_branch_count(branches):
@@ -51,3 +53,30 @@ def count_busteds_mh_branches(data):
         _legacy_branch_count(tested),
         _legacy_branch_count(data.get("background")),
     )
+
+
+def busted_mh_table(data: dict, sample: str, part) -> pd.DataFrame:
+    if is_skipped(data):
+        return pd.DataFrame([{
+            "Sample": sample,
+            "Partition": int(part),
+            "test": "BUSTEDS-MH",
+            "p_value": None,
+            "LRT": None,
+            "tested_branches": None,
+            "background_branches": None,
+            "status": "skipped",
+        }])
+
+    tr = data.get("test results", {})
+    tested_branches, background_branches = count_busteds_mh_branches(data)
+    return pd.DataFrame([{
+        "Sample": sample,
+        "Partition": int(part),
+        "test": "BUSTEDS-MH",
+        "p_value": tr.get("p-value", None),
+        "LRT": tr.get("LRT", None),
+        "tested_branches": tested_branches,
+        "background_branches": background_branches,
+        "status": "ok",
+    }])

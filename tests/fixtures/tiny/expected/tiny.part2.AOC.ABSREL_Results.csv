@@ -1,0 +1,11 @@
+Sample,Partition,Branch,Corrected P-value,Raw P-value,Rate classes,omega_max,significant_branch_0.10,status
+tiny,2,NM_001048142_1_Mus_musculus_brain_derived_neurotrophic_factor_Bdnf_transcript_variant_4_mRNA,1,,0,,0,ok
+tiny,2,NM_001081787_1_Equus_caballus_brain_derived_neurotrophic_factor_BDNF_mRNA,1,,0,,0,ok
+tiny,2,NM_001270630_1_Rattus_norvegicus_brain_derived_neurotrophic_factor_Bdnf_transcript_variant_1_mRNA,1,,0,,0,ok
+tiny,2,NM_001709_5_Homo_sapiens_brain_derived_neurotrophic_factor_BDNF_transcript_variant_4_mRNA,1,,0,,0,ok
+tiny,2,Node2,1,,0,,0,ok
+tiny,2,Node6,1,,0,,0,ok
+tiny,2,Node9,1,,0,,0,ok
+tiny,2,XM_007497196_2_PREDICTED_Monodelphis_domestica_brain_derived_neurotrophic_factor_BDNF_transcript_variant_X1_mRNA,1,,0,,0,ok
+tiny,2,XM_011226480_3_PREDICTED_Ailuropoda_melanoleuca_brain_derived_neurotrophic_factor_BDNF_mRNA,1,,0,,0,ok
+tiny,2,XM_015114598_2_PREDICTED_Macaca_mulatta_brain_derived_neurotrophic_factor_BDNF_transcript_variant_X1_mRNA,1,,0,,0,ok
