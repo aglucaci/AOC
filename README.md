@@ -55,13 +55,19 @@ While individual HyPhy analyses can be run through DataMonkey or the HyPhy comma
 ```
 AOC/
 ├── workflow/
-│   ├── Snakefile
+│   ├── Snakefile          # entry point
+│   └── rules/             # rules by stage
+├── src/aoc/               # Python package: parsers, GARD, plots, CLI
 ├── config/
-│   └── config.yaml
+│   ├── config.yaml
+│   └── schemas/           # config + samples.csv validation
+├── profiles/              # local and Slurm execution profiles
 ├── scripts/
 ├── tests/
 ├── envs/
-│   └── AOC.yaml
+│   ├── AOC.yaml
+│   └── AOC.conda-lock.yml
+├── AGENTS.md              # instructions for coding agents
 ├── install.sh
 ├── run_AOC.sh
 ├── submit_AOC.slurm

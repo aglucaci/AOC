@@ -1,0 +1,32 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+description: AOC workflow configuration (config/config.yaml + --config overrides)
+type: object
+properties:
+  samples_csv: {type: string}
+  sequences_csv: {type: string}
+  outdir: {type: string}
+  hyphy: {type: string}
+  hyphy_mpi: {type: string}
+  mpirun: {type: string}
+  fasttree: {type: string}
+  macse_launcher: {type: string}
+  remove_dups_bf: {type: string}
+  strike_ambigs_bf: {type: string}
+  label_tree_bf: {type: string}
+  make_test_list_py: {type: string}
+  tn93_cluster_py: {type: string}
+  macse_runner: {type: string}
+  tn93_threshold: {type: number, exclusiveMinimum: 0}
+  tn93_max_seqs: {type: integer, minimum: 1}
+  preserve_test_sequences: {type: [boolean, string, integer]}
+  gard_processors: {type: integer, minimum: 1}
+  require_test_sequences: {type: [boolean, string, integer]}
+  macse_heap_fraction: {type: number, exclusiveMinimum: 0, maximum: 1}
+  macse_heap_reserve_mb: {type: integer, minimum: 0}
+  macse_min_heap_mb: {type: integer, minimum: 1}
+  macse_xms_mb: {type: integer, minimum: 1}
+  macse_mem_mb: {type: [integer, "null"], minimum: 1}
+  macse_heap_mb: {type: [integer, "null"], minimum: 1}
+  log_dir: {type: string}
+  multitestcorr: {type: string}
+required: [samples_csv, outdir]

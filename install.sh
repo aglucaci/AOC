@@ -156,17 +156,10 @@ run_in_env snakemake --version
 run_in_env pytest --version
 run_in_env python -c "import pandas, altair, statsmodels, vl_convert, Bio; print('python deps ok')"
 
-MISSING=()
-for tool in hyphy HYPHYMPI mpirun FastTree tn93 macse; do
-  if ! run_in_env sh -c "command -v ${tool}" >/dev/null 2>&1; then
-    MISSING+=("${tool}")
-  fi
-done
-if [ ${#MISSING[@]} -gt 0 ]; then
-  echo "[install] ERROR: required executables missing from ${ENV_NAME}: ${MISSING[*]}" >&2
-  exit 1
-fi
-run_in_env hyphy --version || true
-echo "[install] scientific executables ok"
+# Install the aoc Python package (CLI + workflow logic) into the environment.
+run_in_env python -m pip install --no-deps -e .
+
+# Fails (non-zero) if any required executable or bundled file is missing.
+run_in_env aoc doctor
 
 echo "[install] done."

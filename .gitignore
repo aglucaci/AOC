@@ -19,3 +19,7 @@ __pycache__/
 
 # Installation test output
 tests/tmp_output/
+
+# Python packaging
+*.egg-info/
+__pycache__/

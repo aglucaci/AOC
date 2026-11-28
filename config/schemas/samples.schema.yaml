@@ -1,0 +1,9 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+description: One row of samples.csv (empty cells are dropped before validation)
+type: object
+properties:
+  sample: {type: [string, number], description: Unique sample name}
+  sequence: {type: [string, number], description: Shared sequence-set name (defaults to sample)}
+  codon_fasta: {type: string, description: Path to unaligned coding sequences}
+  sequence_labels_csv: {type: string, description: Optional CSV marking Test (foreground) sequences}
+required: [sample]
