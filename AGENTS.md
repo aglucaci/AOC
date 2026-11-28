@@ -10,10 +10,12 @@ selection in protein-coding genes, built on Snakemake and HyPhy.
 - `workflow/Snakefile` — entry point: config, includes, `rule all`.
 - `workflow/rules/*.smk` — declarative rules, one file per stage
   (`common`, `preprocessing`, `recombination`, `labels`, `selection`,
-  `tables`, `summary`). Rules call into `src/aoc/`; keep logic out of them.
+  `tables`, `summary`, `report`). Rules call into `src/aoc/`; keep logic out of them.
 - `src/aoc/` — importable Python: `samples`, `gard`, `labels`,
   `preprocessing`, `parsers/` (one module per HyPhy method), `tables`,
-  `stats`, `plots`, `report`, `cli`.
+  `stats`, `plots`, `standard` (standardized tables + analysis status), `qc`,
+  `provenance`, `atlas` (interactive charts), `report`, `cli`.
+- `docs/output-schema.md` — standardized output contract and coordinates.
 - `config/config.yaml` + `config/schemas/` — configuration and its JSON Schemas.
 - `profiles/local`, `profiles/slurm` — Snakemake execution profiles.
 - `envs/AOC.yaml` (pins) + `envs/AOC.conda-lock.yml` (exact builds).
@@ -28,13 +30,15 @@ pytest -q tests/test_regression_tiny.py     # scientific regression only
 aoc validate --samples tests/data/tiny_samples.csv
 aoc run --samples tests/data/tiny_samples.csv --outdir /tmp/aoc -n   # dry run
 aoc doctor                                  # executables + bundled files
+aoc report --samples S --outdir R          # rebuild reports, no HyPhy rerun
 bash tests/test_installation.sh             # full tiny run (~5-15 min, needs HyPhy)
 ```
 
 ## Scientific invariants
 
 - Preserve original HyPhy JSON outputs; parse, never rewrite them.
-- Never equate missing or unparseable results with negative results.
+- Never equate missing or unparseable results with negative results
+  (`aoc.standard.Status`: failed / invalid_output / partial are not negatives).
 - Preserve sequence identifiers and coordinate mappings.
 - Keep GARD partitions codon-aligned (`aoc.gard.codon_partitions`).
 - Do not change statistical thresholds (`aoc.stats.LEGACY_ALPHA = 0.10`) silently.
@@ -50,6 +54,8 @@ bash tests/test_installation.sh             # full tiny run (~5-15 min, needs Hy
 - Do not introduce unnecessary dependencies.
 - Add a regression test for every scientific bug fix.
 - Update `config/schemas/` when configuration keys change.
+- Update `docs/output-schema.md` (and `aoc.standard.SCHEMA_VERSION`) when
+  standardized output columns or semantics change.
 - `tests/test_regression_tiny.py` must pass unchanged for refactors. If a
   deliberate scientific change breaks it, regenerate the expected files and
   explain the difference in the PR.

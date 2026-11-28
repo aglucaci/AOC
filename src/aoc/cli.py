@@ -5,6 +5,9 @@
     aoc validate --samples samples.csv [--config config/config.yaml]
     aoc run      --samples samples.csv [--outdir results] [--cores N]
                  [--profile profiles/slurm] [--dry-run] [-- <extra snakemake args>]
+    aoc report   --samples samples.csv [--outdir results] [--cores N] [--dry-run]
+                 (rebuild standardized tables + HTML reports from existing
+                  results; never re-runs alignment, GARD or HyPhy)
 
 ``run_AOC.sh`` remains supported; this is a thin, testable alternative.
 """
@@ -116,6 +119,18 @@ def build_run_command(args, extra) -> list[str]:
     return cmd
 
 
+#: Rules ``aoc report`` may execute; everything upstream must already exist.
+REPORT_RULES = ["SequenceRetention", "StandardizedTables", "RunProvenance", "AOCReport", "ProjectIndex"]
+
+
+def build_report_command(args, extra) -> list[str]:
+    outdir = args.outdir or "results"
+    target = str(Path(outdir) / "index.html")
+    # Targets must precede --allowed-rules (nargs) and --config.
+    report_args = [target, "--allowed-rules", *REPORT_RULES, "--rerun-triggers", "mtime"]
+    return build_run_command(args, report_args + list(extra))
+
+
 def cmd_run(args, extra) -> int:
     cmd = build_run_command(args, extra)
     print("+ " + " ".join(cmd), flush=True)
@@ -148,6 +163,13 @@ def main(argv=None) -> int:
     p.add_argument("--profile")
     p.add_argument("--dry-run", "-n", action="store_true")
 
+    p = sub.add_parser("report", help="rebuild tables and HTML reports from existing results")
+    p.add_argument("--samples", required=True)
+    p.add_argument("--outdir")
+    p.add_argument("--cores")
+    p.add_argument("--profile")
+    p.add_argument("--dry-run", "-n", action="store_true")
+
     args = parser.parse_args(argv)
     if args.command == "version":
         return cmd_version(args)
@@ -155,6 +177,10 @@ def main(argv=None) -> int:
         return cmd_doctor(args)
     if args.command == "validate":
         return cmd_validate(args)
+    if args.command == "report":
+        cmd = build_report_command(args, extra)
+        print("+ " + " ".join(cmd), flush=True)
+        return subprocess.call(cmd)
     return cmd_run(args, extra)
 
 

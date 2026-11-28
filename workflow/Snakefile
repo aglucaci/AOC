@@ -13,6 +13,7 @@
 #   rules/selection.smk       FastTree + HyPhy methods
 #   rules/tables.smk          HyPhy JSON -> tables/figures, merges
 #   rules/summary.smk         merged figures, overview, executive summary
+#   rules/report.smk          standardized tables, QC, provenance, HTML reports
 # Python logic lives in src/aoc/.
 ###############################################################################
 
@@ -24,6 +25,7 @@ include: "rules/common.smk"
 rule all:
     input:
         expand(os.path.join(str(OUTROOT), "{sample}", "tables", "{sample}.selection_overview.csv"), sample=SAMPLES),
+        os.path.join(str(OUTROOT), "index.html"),
 
 
 include: "rules/preprocessing.smk"
@@ -32,6 +34,7 @@ include: "rules/labels.smk"
 include: "rules/selection.smk"
 include: "rules/tables.smk"
 include: "rules/summary.smk"
+include: "rules/report.smk"
 
 ruleorder:
     macse >
@@ -66,4 +69,7 @@ ruleorder:
     PlotFELMerge >
     PlotMEMEMerge >
     SelectionOverviewTable >
-    executive_summary
+    executive_summary >
+    StandardizedTables >
+    AOCReport >
+    ProjectIndex

@@ -101,3 +101,28 @@ def parts_from_manifest(manifest_path: str) -> list[str]:
     with open(manifest_path) as fh:
         m = json.load(fh)
     return [str(p["part"]) for p in m["parts"]]
+
+
+def gard_summary(data: dict) -> dict:
+    """Headline GARD numbers for reports (values as HyPhy reports them)."""
+    def num(key):
+        v = data.get(key)
+        return v if isinstance(v, (int, float)) else None
+
+    improvements = []
+    for step, rec in sorted((data.get("improvements") or {}).items(), key=lambda kv: int(kv[0])):
+        if not isinstance(rec, dict):
+            continue
+        bps = [b[0] if isinstance(b, list) and b else b for b in rec.get("breakpoints", [])]
+        improvements.append({"breakpoints_in_model": len(bps),
+                             "breakpoints_nt": ", ".join(str(b) for b in bps),
+                             "delta_AICc": rec.get("deltaAICc")})
+    bp_data = data.get("breakpointData")
+    return {
+        "Segments in best model": len(bp_data) if isinstance(bp_data, dict) else None,
+        "Potential breakpoints": num("potentialBreakpoints"),
+        "Models evaluated": num("totalModelCount"),
+        "Single-tree c-AIC": num("singleTreeAICc"),
+        "Best-model c-AIC": num("bestModelAICc"),
+        "improvements": improvements,
+    }

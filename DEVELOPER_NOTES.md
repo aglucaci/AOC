@@ -132,10 +132,13 @@ samples.csv
 
 - `workflow/Snakefile`: entry point (config, includes, `rule all`).
 - `workflow/rules/`: rules by stage — `common` (config, sample sheet, paths),
-  `preprocessing`, `recombination`, `labels`, `selection`, `tables`, `summary`.
+  `preprocessing`, `recombination`, `labels`, `selection`, `tables`, `summary`,
+  `report` (standardized tables, QC, provenance, HTML reports).
 - `src/aoc/`: Python package — `samples`, `gard`, `labels`, `preprocessing`,
   `parsers/` (one module per HyPhy method), `tables`, `stats`, `plots`,
-  `report`, and the `aoc` CLI (`cli`).
+  `standard` (method-independent tables + analysis status), `qc`, `provenance`,
+  `atlas` (interactive Vega-Lite charts), `report`, and the `aoc` CLI (`cli`).
+- `docs/output-schema.md`: standardized output contract and coordinate conventions.
 - `config/schemas/`: JSON Schemas for the config and `samples.csv`.
 - `profiles/`: Snakemake execution profiles (`local`, `slurm`).
 - `config/config.yaml`: default runtime configuration, tool paths, output root,
@@ -291,6 +294,18 @@ results/{sample}/tables/{sample}.AOC.merged_*_Results.csv
 results/{sample}/summary/executive_summary.html
 ```
 
+`rules/report.smk` adds the AOC 2.0 outputs:
+
+- `StandardizedTables` writes `results/{sample}/standard/*.csv` from the HyPhy
+  JSON files and the GARD manifest.
+- `SequenceRetention` writes `results/sequences/{sequence}/{sequence}.retention.csv`.
+- `RunProvenance` writes `results/provenance/`.
+- `AOCReport` writes `results/{sample}/report/index.html`.
+- `ProjectIndex` writes `results/index.html` and `results/standard/`.
+
+`aoc report` runs only these rules (`--allowed-rules`, `--rerun-triggers mtime`),
+so reports can be rebuilt without re-running HyPhy.
+
 ### Output contract
 
 The output layout is part of AOC's practical API. Downstream users may rely on:
@@ -304,6 +319,10 @@ The output layout is part of AOC's practical API. Downstream users may rely on:
 - `results/{sample}/summary/executive_summary.html`
 - `results/sequences/{sequence}/gard/segments.json`
 - `results/sequences/{sequence}/trees/part{part}/FastTree.treefile`
+- `results/{sample}/standard/*.csv`, `results/standard/*.csv` (schema in
+  `docs/output-schema.md`; bump `aoc.standard.SCHEMA_VERSION` on changes)
+- `results/{sample}/report/index.html`, `results/index.html`
+- `results/provenance/*`
 
 If a change renames, removes, or changes the schema of any of these files, treat
 it as a user-facing change and document it.

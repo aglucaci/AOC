@@ -20,8 +20,11 @@ from aoc import labels as aoc_labels
 from aoc import parsers as aoc_parsers
 from aoc import plots as aoc_plots
 from aoc import preprocessing as aoc_pre
+from aoc import provenance as aoc_provenance
+from aoc import qc as aoc_qc
 from aoc import report as aoc_report
 from aoc import samples as aoc_samples
+from aoc import standard as aoc_standard
 from aoc import tables as aoc_tables
 from aoc.utils import coerce_bool, log_file, read_json, write_csv, write_text
 

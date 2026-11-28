@@ -530,6 +530,41 @@ results/
     visualizations/
       FEL.merged.png
       MEME.merged.png
+    standard/                  # AOC 2.0 standardized tables (see docs/output-schema.md)
+    report/index.html          # interactive, self-contained sample report
+  standard/                    # standardized tables for all samples
+  provenance/                  # run manifest, software versions, input checksums
+  index.html                   # project index linking every sample report
+```
+
+### Interactive report and standardized tables (AOC 2.0)
+
+Open `results/index.html` in a browser. Each sample's report
+(`results/{sample}/report/index.html`) works offline and contains:
+
+- An integrated **selection landscape**: FEL, MEME and Contrast-FEL evidence on
+  alignment codons, with GARD partitions. Drag to zoom; click a codon to mark it.
+- aBSREL branches, gene-wide tests, recombination, sequence retention QC, and
+  the status of every analysis.
+
+Failed, unreadable or partial analyses are flagged explicitly and are never
+shown as "no selection".
+
+`results/{sample}/standard/` holds tidy, method-independent tables:
+
+- `site_selection`, `branch_selection`, `gene_selection`
+- `partition_metadata`
+- `analysis_status`
+
+Each table records partition and alignment codon coordinates, p- and q-values,
+the multiple-testing scope and an explicit status. The schema is in
+[docs/output-schema.md](docs/output-schema.md).
+
+To rebuild the reports for an existing results directory without re-running
+HyPhy:
+
+```bash
+aoc report --samples samples.csv --outdir results
 ```
 
 ---
