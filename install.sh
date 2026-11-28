@@ -5,7 +5,7 @@ set -euo pipefail
 # AOC stable installer
 # - Avoids broken "mamba" installs (common on older Anaconda bases)
 # - Supports explicit override via FRONTEND_OVERRIDE=conda|micromamba|mamba
-# - Falls back safely to python-only dependencies if environment solve fails
+# - Fails loudly if the environment cannot be solved (no Python-only fallback)
 # - Bootstraps hyphy-analyses repo if missing
 #
 # Usage:
@@ -105,21 +105,6 @@ update_env() {
   fi
 }
 
-create_python_only_fallback() {
-  echo "[install] Fallback: creating python-only environment (no HyPhy/IQ-TREE/FastTree)."
-  if [ "${FRONTEND}" = "micromamba" ]; then
-    micromamba create -y -n "${ENV_NAME}" -c conda-forge -c bioconda \
-      python=3.11 pip snakemake-minimal=7.32.4 pandas numpy biopython \
-      matplotlib pytest pyyaml rich statsmodels altair vl-convert-python
-  else
-    conda create -y -n "${ENV_NAME}" -c conda-forge -c bioconda \
-      python=3.11 pip snakemake-minimal=7.32.4 pandas numpy biopython \
-      matplotlib pytest pyyaml rich statsmodels altair vl-convert-python
-  fi
-  echo "[install] WARNING: Tool binaries (hyphy/iqtree/fasttree) not installed in fallback."
-  echo "[install] If possible, install via conda-forge/bioconda later."
-}
-
 echo "[install] creating/updating environment…"
 
 set +e
@@ -134,8 +119,10 @@ if [ $RC -ne 0 ]; then
   RC2=$?
   set -e
   if [ $RC2 -ne 0 ]; then
-    echo "[install] env update also failed (rc=${RC2}); using python-only fallback…"
-    create_python_only_fallback
+    echo "[install] ERROR: env update also failed (rc=${RC2})." >&2
+    echo "[install] AOC requires HyPhy, MACSE, FastTree, TN93 and MPI; a Python-only" >&2
+    echo "[install] environment cannot run the workflow. Fix the solve and re-run." >&2
+    exit 1
   fi
 fi
 
@@ -168,5 +155,18 @@ run_in_env python -V
 run_in_env snakemake --version
 run_in_env pytest --version
 run_in_env python -c "import pandas, altair, statsmodels, vl_convert, Bio; print('python deps ok')"
+
+MISSING=()
+for tool in hyphy HYPHYMPI mpirun FastTree tn93 macse; do
+  if ! run_in_env sh -c "command -v ${tool}" >/dev/null 2>&1; then
+    MISSING+=("${tool}")
+  fi
+done
+if [ ${#MISSING[@]} -gt 0 ]; then
+  echo "[install] ERROR: required executables missing from ${ENV_NAME}: ${MISSING[*]}" >&2
+  exit 1
+fi
+run_in_env hyphy --version || true
+echo "[install] scientific executables ok"
 
 echo "[install] done."

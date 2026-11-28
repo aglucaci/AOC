@@ -25,9 +25,6 @@ strike_ambigs_bf: scripts/strike-ambigs.bf
 label_tree_bf: software/LabelTrees/label-tree.bf
 make_test_list_py: scripts/make_sequence_header_map.py
 tn93_cluster_py: scripts/tn93_cluster.py
-merge_fel_py: scripts/MergeFELResults.py
-merge_meme_py: scripts/MergeMEMEResults.py
-exec_summary_py: scripts/ExecutiveSummary.py
 macse_runner: scripts/run_macse_with_heap.sh
 
 # TN93 clustering
@@ -41,7 +38,9 @@ tn93_max_seqs: 20
 preserve_test_sequences: false
 
 # GARD MPI settings
-# `gard_processors` controls the number of MPI ranks used by mpirun for GARD.
+# `gard_processors` is the maximum number of threads requested for GARD.
+# MPI ranks are taken from the threads Snakemake actually allocates, which
+# may be fewer when --cores is smaller.
 gard_processors: 4
 
 # Branch-label behavior

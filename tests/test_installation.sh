@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 echo "Running AOC installation test..."
 
@@ -13,9 +13,10 @@ snakemake \
   --config samples_csv=tests/data/tiny_samples.csv outdir=tests/tmp_output
 
 # Basic checks
-#if [ ! -f tests/tmp_output/summary/run_manifest.csv ]; then
-#  echo "Installation test failed."
-#  exit 1
-#fi
+EXPECTED=tests/tmp_output/tiny/tables/tiny.selection_overview.csv
+if [ ! -s "${EXPECTED}" ]; then
+  echo "Installation test failed: missing or empty ${EXPECTED}" >&2
+  exit 1
+fi
 
 echo "Installation test passed."

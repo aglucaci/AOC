@@ -1,0 +1,10 @@
+# AOC local execution profile (Snakemake >= 8).
+# Usage: snakemake --profile profiles/local --config samples_csv=samples.csv
+cores: all
+jobs: 4
+latency-wait: 60
+keep-going: true
+rerun-incomplete: true
+printshellcmds: true
+show-failed-logs: true
+# All rerun triggers (mtime, params, input, software-env, code) are enabled by default.

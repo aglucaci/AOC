@@ -29,6 +29,20 @@ For a dry run against the default sample sheet:
 bash run_AOC.sh --samples samples.csv --dry-run
 ```
 
+### Dependencies and lockfile
+
+`envs/AOC.yaml` holds the version pins; `envs/AOC.conda-lock.yml` holds the
+exact builds for linux-64, osx-64 and osx-arm64. After editing `envs/AOC.yaml`,
+regenerate the lockfile (CI fails if they are out of sync):
+
+```bash
+conda-lock lock -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml -p linux-64 -p osx-64 -p osx-arm64
+```
+
+The scientific executables (`hyphy`, `tn93`, `fasttree`, `macse`) are pinned to
+validated versions. Upgrading them can change biological results, so treat it
+as a separate change with before/after comparison on the BDNF/ACE2 datasets.
+
 ### Contribution workflow
 
 1. Open an issue or discussion for substantial workflow, dependency, output
