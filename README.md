@@ -55,13 +55,19 @@ While individual HyPhy analyses can be run through DataMonkey or the HyPhy comma
 ```
 AOC/
 ├── workflow/
-│   ├── Snakefile
+│   ├── Snakefile          # entry point
+│   └── rules/             # rules by stage
+├── src/aoc/               # Python package: parsers, GARD, plots, CLI
 ├── config/
-│   └── config.yaml
+│   ├── config.yaml
+│   └── schemas/           # config + samples.csv validation
+├── profiles/              # local and Slurm execution profiles
 ├── scripts/
 ├── tests/
 ├── envs/
-│   └── AOC.yaml
+│   ├── AOC.yaml
+│   └── AOC.conda-lock.yml
+├── AGENTS.md              # instructions for coding agents
 ├── install.sh
 ├── run_AOC.sh
 ├── submit_AOC.slurm
@@ -93,6 +99,15 @@ cd AOC
 
 ```
 bash install.sh AOC envs/AOC.yaml
+```
+
+### Optional: Exact, locked environment
+
+`envs/AOC.conda-lock.yml` records the exact package builds AOC is tested with
+(linux-64, osx-64, osx-arm64):
+
+```bash
+conda-lock install --name AOC envs/AOC.conda-lock.yml
 ```
 
 ### Optional: Force a frontend
@@ -279,7 +294,20 @@ bash tests/test_installation.sh
 
 ---
 
-## HPC Execution (SLURM Example)
+## HPC Execution (Slurm)
+
+**Recommended: native Slurm executor.** Run from a login node inside the AOC
+environment; Snakemake submits each rule as its own Slurm job, so selection
+analyses for different partitions run in parallel across nodes:
+
+```bash
+bash run_AOC.sh --samples samples.csv --profile profiles/slurm
+```
+
+Edit `profiles/slurm/config.v8+.yaml` to set your partition/account and
+per-rule memory and runtime.
+
+**Single allocation (legacy).** Run the whole workflow inside one Slurm job:
 
 ```bash
 sbatch submit_AOC.slurm
@@ -502,6 +530,41 @@ results/
     visualizations/
       FEL.merged.png
       MEME.merged.png
+    standard/                  # AOC 2.0 standardized tables (see docs/output-schema.md)
+    report/index.html          # interactive, self-contained sample report
+  standard/                    # standardized tables for all samples
+  provenance/                  # run manifest, software versions, input checksums
+  index.html                   # project index linking every sample report
+```
+
+### Interactive report and standardized tables (AOC 2.0)
+
+Open `results/index.html` in a browser. Each sample's report
+(`results/{sample}/report/index.html`) works offline and contains:
+
+- An integrated **selection landscape**: FEL, MEME and Contrast-FEL evidence on
+  alignment codons, with GARD partitions. Drag to zoom; click a codon to mark it.
+- aBSREL branches, gene-wide tests, recombination, sequence retention QC, and
+  the status of every analysis.
+
+Failed, unreadable or partial analyses are flagged explicitly and are never
+shown as "no selection".
+
+`results/{sample}/standard/` holds tidy, method-independent tables:
+
+- `site_selection`, `branch_selection`, `gene_selection`
+- `partition_metadata`
+- `analysis_status`
+
+Each table records partition and alignment codon coordinates, p- and q-values,
+the multiple-testing scope and an explicit status. The schema is in
+[docs/output-schema.md](docs/output-schema.md).
+
+To rebuild the reports for an existing results directory without re-running
+HyPhy:
+
+```bash
+aoc report --samples samples.csv --outdir results
 ```
 
 ---

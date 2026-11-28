@@ -1,0 +1,2 @@
+Sample,Partition,test,p_value,LRT,tested_branches,background_branches,status
+tiny,2,BUSTEDS-MH,0.2207765227486738,1.63491423547552,10,0,ok

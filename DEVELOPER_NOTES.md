@@ -29,6 +29,20 @@ For a dry run against the default sample sheet:
 bash run_AOC.sh --samples samples.csv --dry-run
 ```
 
+### Dependencies and lockfile
+
+`envs/AOC.yaml` holds the version pins; `envs/AOC.conda-lock.yml` holds the
+exact builds for linux-64, osx-64 and osx-arm64. After editing `envs/AOC.yaml`,
+regenerate the lockfile (CI fails if they are out of sync):
+
+```bash
+conda-lock lock -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml -p linux-64 -p osx-64 -p osx-arm64
+```
+
+The scientific executables (`hyphy`, `tn93`, `fasttree`, `macse`) are pinned to
+validated versions. Upgrading them can change biological results, so treat it
+as a separate change with before/after comparison on the BDNF/ACE2 datasets.
+
 ### Contribution workflow
 
 1. Open an issue or discussion for substantial workflow, dependency, output
@@ -51,8 +65,9 @@ bash run_AOC.sh --samples samples.csv --dry-run
   write logs, and avoid relying on hidden files.
 - Use `config/config.yaml` for paths, executable names, and tunable parameters
   that users may need to override.
-- Keep helper scripts in `scripts/` when logic becomes easier to test outside
-  the Snakefile.
+- Put Python logic in `src/aoc/` as plain, typed functions and call it from
+  rules; keep `.smk` files declarative. See `AGENTS.md` for scientific
+  invariants.
 - Preserve backward compatibility for existing `samples.csv` files where
   possible. If compatibility cannot be preserved, update the README and include
   a migration note.
@@ -61,13 +76,17 @@ bash run_AOC.sh --samples samples.csv --dry-run
 
 ### Tests and validation
 
-The current test suite is intentionally small and centered on installation and
-stable parser behavior.
-
 ```bash
-python -m unittest tests/test_busteds_mh.py
-bash tests/test_installation.sh
+pytest -q                          # unit + regression tests (seconds)
+aoc validate --samples tests/data/tiny_samples.csv
+bash tests/test_installation.sh    # full tiny run with HyPhy (minutes)
 ```
+
+`tests/test_regression_tiny.py` checks that parsers, tables, the selection
+overview and GARD partitioning reproduce AOC 1.8 output byte-for-byte from the
+fixtures in `tests/fixtures/tiny/`. Refactors must keep it passing unchanged;
+deliberate scientific changes regenerate the expected files and explain the
+difference in the pull request.
 
 Use `tests/data/tiny_samples.csv` and `tests/data/tiny.fasta` for quick workflow
 checks. Larger biological examples belong under `data/` only when they are
@@ -91,9 +110,10 @@ selection-method command arguments.
 
 ### High-level design
 
-AOC is a Snakemake-driven analysis pipeline. The repository keeps the main
-workflow in one Snakefile and uses small supporting scripts, HyPhy batch files,
-and shell wrappers around external tools.
+AOC is a Snakemake-driven analysis pipeline. Snakemake rules (split by stage
+under `workflow/rules/`) handle orchestration; parsing, statistics, plotting and
+validation live in the importable `aoc` package under `src/aoc/`. HyPhy batch
+files and shell wrappers cover the external tools.
 
 The core flow is:
 
@@ -110,14 +130,24 @@ samples.csv
 
 ### Repository layout
 
-- `workflow/Snakefile`: main workflow definition and most result parsing.
+- `workflow/Snakefile`: entry point (config, includes, `rule all`).
+- `workflow/rules/`: rules by stage — `common` (config, sample sheet, paths),
+  `preprocessing`, `recombination`, `labels`, `selection`, `tables`, `summary`,
+  `report` (standardized tables, QC, provenance, HTML reports).
+- `src/aoc/`: Python package — `samples`, `gard`, `labels`, `preprocessing`,
+  `parsers/` (one module per HyPhy method), `tables`, `stats`, `plots`,
+  `standard` (method-independent tables + analysis status), `qc`, `provenance`,
+  `atlas` (interactive Vega-Lite charts), `report`, and the `aoc` CLI (`cli`).
+- `docs/output-schema.md`: standardized output contract and coordinate conventions.
+- `config/schemas/`: JSON Schemas for the config and `samples.csv`.
+- `profiles/`: Snakemake execution profiles (`local`, `slurm`).
 - `config/config.yaml`: default runtime configuration, tool paths, output root,
   GARD settings, TN93 settings, and MACSE memory settings.
 - `run_AOC.sh`: local command-line wrapper around Snakemake.
 - `submit_AOC.slurm`: example Slurm entry point.
 - `install.sh`: environment installer and smoke-test helper.
 - `envs/AOC.yaml`: conda environment specification.
-- `scripts/`: Python and HyPhy helper scripts used by the workflow.
+- `scripts/`: standalone helper scripts and HyPhy batch files called by rules.
 - `software/`: bundled HyPhy utilities such as LabelTrees and duplicate removal.
 - `tests/`: smoke tests, unit tests, and tiny workflow fixtures.
 - `data/`: small example datasets.
@@ -264,6 +294,18 @@ results/{sample}/tables/{sample}.AOC.merged_*_Results.csv
 results/{sample}/summary/executive_summary.html
 ```
 
+`rules/report.smk` adds the AOC 2.0 outputs:
+
+- `StandardizedTables` writes `results/{sample}/standard/*.csv` from the HyPhy
+  JSON files and the GARD manifest.
+- `SequenceRetention` writes `results/sequences/{sequence}/{sequence}.retention.csv`.
+- `RunProvenance` writes `results/provenance/`.
+- `AOCReport` writes `results/{sample}/report/index.html`.
+- `ProjectIndex` writes `results/index.html` and `results/standard/`.
+
+`aoc report` runs only these rules (`--allowed-rules`, `--rerun-triggers mtime`),
+so reports can be rebuilt without re-running HyPhy.
+
 ### Output contract
 
 The output layout is part of AOC's practical API. Downstream users may rely on:
@@ -277,6 +319,10 @@ The output layout is part of AOC's practical API. Downstream users may rely on:
 - `results/{sample}/summary/executive_summary.html`
 - `results/sequences/{sequence}/gard/segments.json`
 - `results/sequences/{sequence}/trees/part{part}/FastTree.treefile`
+- `results/{sample}/standard/*.csv`, `results/standard/*.csv` (schema in
+  `docs/output-schema.md`; bump `aoc.standard.SCHEMA_VERSION` on changes)
+- `results/{sample}/report/index.html`, `results/index.html`
+- `results/provenance/*`
 
 If a change renames, removes, or changes the schema of any of these files, treat
 it as a user-facing change and document it.
@@ -299,25 +345,29 @@ behavior in Python unless the goal is to parse, validate, or summarize outputs.
 
 To add a new selection method:
 
-1. Add a per-partition rule that consumes `_partition_fasta` and the labeled
-   tree.
-2. Add its JSON output to `_all_partition_jsons_for_sample`.
-3. Add a table parser rule if the method needs CSV output.
-4. Add merge and overview logic if the result should appear in sample-level
-   summaries.
+1. Add a per-partition rule in `workflow/rules/selection.smk` that consumes
+   `_partition_fasta` and the labeled tree, and add the method to
+   `SELECTION_METHODS`.
+2. Add a parser module under `src/aoc/parsers/` (JSON dict -> DataFrame) and
+   export it from `src/aoc/parsers/__init__.py`.
+3. Add a table rule in `workflow/rules/tables.smk` that calls the parser.
+4. Add merge and overview logic (`src/aoc/tables.py`) if the result should
+   appear in sample-level summaries.
 5. Add README documentation for method purpose, output files, and interpretation.
-6. Add a tiny parser unit test if the JSON structure is nontrivial.
+6. Add parser tests with a trimmed JSON fixture under `tests/fixtures/`.
 
 To add a new config option:
 
 1. Add a default and comment in `config/config.yaml`.
-2. Read it through `config.get(...)` in the Snakefile or helper script.
-3. Document when users should change it.
-4. Keep the default compatible with local runs.
+2. Add it to `config/schemas/config.schema.yaml`.
+3. Read it through `config.get(...)` in `workflow/rules/common.smk` and pass it
+   to `aoc` functions as an argument.
+4. Document when users should change it.
+5. Keep the default compatible with local runs.
 
 To change input sample metadata:
 
-1. Update the required-column validation near the top of `workflow/Snakefile`.
+1. Update `config/schemas/samples.schema.yaml` and `aoc.samples.load_sample_sheet`.
 2. Update `README.md` input examples.
 3. Add or update tiny fixtures in `tests/data/`.
 4. Validate both labeled and unlabeled sample rows.

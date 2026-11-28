@@ -1,48 +1,190 @@
-# Helpers for summarizing BUSTED-S-MH JSON output.
+###############################################################################
+# Shared setup: imports, configuration, sample sheet and path helpers.
+# Scientific/parsing logic lives in src/aoc/ — keep this file declarative.
+###############################################################################
 
-def _legacy_branch_count(branches):
-    """Count branches in older HyPhy list-based branch sections."""
-    if isinstance(branches, dict):
-        counts = [_legacy_branch_count(value) for value in branches.values()]
-        known_counts = [count for count in counts if count is not None]
-        return sum(known_counts) if known_counts else None
-    if isinstance(branches, list):
-        return len(branches)
-    if isinstance(branches, int) and not isinstance(branches, bool):
-        return branches
-    return None
+import json
+import os
+import sys
+from pathlib import Path
+
+_SRC = str(Path(workflow.basedir).parent / "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+import pandas as pd
+from snakemake.utils import validate
+
+from aoc import gard as aoc_gard
+from aoc import labels as aoc_labels
+from aoc import parsers as aoc_parsers
+from aoc import plots as aoc_plots
+from aoc import preprocessing as aoc_pre
+from aoc import provenance as aoc_provenance
+from aoc import qc as aoc_qc
+from aoc import report as aoc_report
+from aoc import samples as aoc_samples
+from aoc import standard as aoc_standard
+from aoc import tables as aoc_tables
+from aoc.utils import coerce_bool, log_file, read_json, write_csv, write_text
+
+_SCHEMAS = Path(workflow.basedir).parent / "config" / "schemas"
+validate(config, str(_SCHEMAS / "config.schema.yaml"))
+
+###############################################################################
+# Configuration
+###############################################################################
+
+BASEDIR = os.getcwd()
+OUTROOT = Path(config.get("outdir", "results"))
+SAMPLES_CSV = config.get("samples_csv", "samples.csv")
+SEQUENCES_CSV = config.get("sequences_csv", "sequences.csv")
+
+# External executables
+HYPHY     = config.get("hyphy", "hyphy")
+HYPHY_MPI = config.get("hyphy_mpi", "HYPHYMPI")
+MPIRUN    = config.get("mpirun", "mpirun")
+FASTTREE  = config.get("fasttree", "FastTree")
+
+# Bundled HyPhy batch files / helper scripts
+REMOVE_DUPS_BF   = config.get("remove_dups_bf", "software/remove-duplicates/remove-duplicates.bf")
+STRIKE_AMBIGS_BF = config.get("strike_ambigs_bf", "scripts/strike-ambigs.bf")
+LABEL_TREE_BF    = config.get("label_tree_bf", "software/LabelTrees/label-tree.bf")
+TN93_CLUSTER_PY  = config.get("tn93_cluster_py", "scripts/tn93_cluster.py")
+
+GARD_PROCESSORS = int(config.get("gard_processors", 4))
+PRESERVE_TEST_SEQUENCES = coerce_bool(config.get("preserve_test_sequences", False))
+
+LOGDIR = os.path.join(str(OUTROOT), "logs")
+os.makedirs(LOGDIR, exist_ok=True)
+
+# MACSE
+MACSE_LAUNCHER = config.get("macse_launcher", "macse")
+MACSE_RUNNER = config.get("macse_runner", "scripts/run_macse_with_heap.sh")
+MACSE_XMS_MB = int(config.get("macse_xms_mb", 512))
+MACSE_MIN_HEAP_MB = int(config.get("macse_min_heap_mb", 2048))
+MACSE_MEM_MB = aoc_samples.macse_requested_mem_mb(config.get("macse_mem_mb"), MACSE_MIN_HEAP_MB)
+MACSE_HEAP_MB = aoc_samples.macse_heap_mb(
+    config.get("macse_heap_mb"),
+    MACSE_MEM_MB,
+    heap_fraction=float(config.get("macse_heap_fraction", 0.875)),
+    reserve_mb=int(config.get("macse_heap_reserve_mb", 1024)),
+    min_heap_mb=MACSE_MIN_HEAP_MB,
+)
+
+###############################################################################
+# Sample sheet
+###############################################################################
+
+validate(pd.read_csv(SAMPLES_CSV), str(_SCHEMAS / "samples.schema.yaml"))
+SHEET = aoc_samples.load_sample_sheet(SAMPLES_CSV, SEQUENCES_CSV)
+SAMPLES = SHEET.samples
+SEQUENCES = SHEET.sequences
 
 
-def _labeled_branch_counts(tested):
-    """Read HyPhy branch-name -> branch-set mappings under ``tested``."""
-    if not isinstance(tested, dict):
-        return None
-
-    labels = []
-    for partition in tested.values():
-        if not isinstance(partition, dict):
-            continue
-        partition_labels = list(partition.values())
-        if partition_labels and all(isinstance(label, str) for label in partition_labels):
-            normalized = [label.strip().lower() for label in partition_labels]
-            if all(label in {"test", "background"} for label in normalized):
-                labels.extend(normalized)
-
-    if not labels:
-        return None
-
-    return labels.count("test"), labels.count("background")
+def sequence_for_sample(sample):
+    return SHEET.sequence_by_sample[sample]
 
 
-def count_busteds_mh_branches(data):
-    """Return ``(tested, background)`` branch counts across HyPhy formats."""
-    tested = data.get("tested")
+def codon_fasta_path(sequence):
+    return os.path.join(BASEDIR, SHEET.codon_fasta_by_sequence[sequence])
 
-    labeled_counts = _labeled_branch_counts(tested)
-    if labeled_counts is not None:
-        return labeled_counts
 
-    return (
-        _legacy_branch_count(tested),
-        _legacy_branch_count(data.get("background")),
-    )
+def labels_csv_path(sample):
+    return aoc_samples.labels_csv_path(SHEET, sample, BASEDIR)
+
+
+SAMPLES_WITH_LABELS = [s for s in SAMPLES if labels_csv_path(s) and os.path.exists(labels_csv_path(s))]
+SAMPLES_WITH_LABELS_BY_SEQUENCE = {
+    sequence: [s for s in SAMPLES_WITH_LABELS if sequence_for_sample(s) == sequence]
+    for sequence in SEQUENCES
+}
+
+###############################################################################
+# Path helpers
+###############################################################################
+
+def sample_dir(sample):
+    return os.path.join(str(OUTROOT), sample)
+
+
+def selection_part_dir(sample, part):
+    return os.path.join(sample_dir(sample), "selection", f"part{part}")
+
+
+def test_list_file(sample):
+    return os.path.join(sample_dir(sample), f"{sample}.test_sequences.txt")
+
+
+def empty_test_list_file(sample):
+    return os.path.join(sample_dir(sample), f"{sample}.test_sequences.EMPTY.txt")
+
+
+def gard_segments_dir(sequence):
+    return os.path.join(str(OUTROOT), "sequences", sequence, "gard", "segments")
+
+
+def fasttree_tree_file(sequence, part):
+    return os.path.join(str(OUTROOT), "sequences", sequence, "trees", f"part{part}", "FastTree.treefile")
+
+
+def partition_table(sample, part, method):
+    """Per-partition table, e.g. method='FEL' -> ...AOC.FEL_Results.csv"""
+    return os.path.join(str(OUTROOT), sample, "tables", f"part{part}", f"{sample}.part{part}.AOC.{method}_Results.csv")
+
+
+def merged_table(sample, method):
+    return os.path.join(str(OUTROOT), sample, "tables", f"{sample}.AOC.merged_{method}_Results.csv")
+
+###############################################################################
+# Branch-label (Test list) helpers
+###############################################################################
+
+def _ensure_empty_test_list(sample):
+    p = empty_test_list_file(sample)
+    if not os.path.exists(p):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as fh:
+            fh.write("")
+    return p
+
+
+def _test_list_for_sample(wc):
+    p = test_list_file(wc.sample)
+    if os.path.exists(p):
+        return p
+    return _ensure_empty_test_list(wc.sample)
+
+
+def _has_test_list(path):
+    return os.path.exists(path) and os.path.getsize(path) > 0
+
+
+def _branch_arg(sample):
+    return "--branches Test" if _has_test_list(test_list_file(sample)) else ""
+
+
+def _preserve_test_list_input(wc):
+    if PRESERVE_TEST_SEQUENCES:
+        return [test_list_file(s) for s in SAMPLES_WITH_LABELS_BY_SEQUENCE.get(wc.sequence, [])]
+    return []
+
+###############################################################################
+# Partition fan-out (resolved after the parse_gard checkpoint)
+###############################################################################
+
+def _parts_for_sequence(sequence):
+    ck = checkpoints.parse_gard.get(sequence=sequence)
+    return aoc_gard.parts_from_manifest(ck.output.manifest)
+
+
+def _parts_for_sample(wc):
+    return _parts_for_sequence(sequence_for_sample(wc.sample))
+
+
+def _partition_fasta_by_sequence(sequence, part):
+    return os.path.join(gard_segments_dir(sequence), f"{sequence}.part{part}.codon.fas")
+
+
+def _partition_fasta(wc):
+    return _partition_fasta_by_sequence(sequence_for_sample(wc.sample), wc.part)
