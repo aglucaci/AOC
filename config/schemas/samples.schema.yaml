@@ -6,4 +6,9 @@ properties:
   sequence: {type: [string, number], description: Shared sequence-set name (defaults to sample)}
   codon_fasta: {type: string, description: Path to unaligned coding sequences}
   sequence_labels_csv: {type: string, description: Optional CSV marking Test (foreground) sequences}
+  reference_sequence: {type: [string, number], description: "Optional sequence id (or accession prefix) used for reference residue numbering"}
+  structure_pdb: {type: string, description: "Optional PDB/mmCIF file to map selection onto (requires reference_sequence and structure_chain)"}
+  structure_chain: {type: string, description: Chain id in structure_pdb}
 required: [sample]
+dependentRequired:
+  structure_pdb: [reference_sequence, structure_chain]

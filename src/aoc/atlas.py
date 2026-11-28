@@ -225,3 +225,74 @@ def project_heatmap(status: pd.DataFrame) -> alt.TopLevelMixin:
 
 def spec(chart: alt.TopLevelMixin) -> dict:
     return chart.to_dict()
+
+
+# --------------------------------------------------------------------------- #
+# Cohort and HyPhy-comparison charts (AOC 2.1)
+# --------------------------------------------------------------------------- #
+
+def concordance_chart(conc: pd.DataFrame) -> alt.TopLevelMixin:
+    """UpSet-style bars: significant codons per combination of site methods."""
+    counts = conc.groupby("methods").size().reset_index(name="sites")
+    counts["n_methods"] = counts["methods"].str.count(r"\+") + 1
+    bars = alt.Chart(counts).mark_bar(color="#0072B2").encode(
+        x=alt.X("methods:N", sort="-y", title="Methods calling the codon", axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("sites:Q", title="Significant codons"),
+        tooltip=["methods:N", "sites:Q", "n_methods:Q"],
+    )
+    text = bars.mark_text(dy=-6, color="#333").encode(text="sites:Q")
+    return _theme(alt.layer(bars, text).properties(
+        width=alt.Step(80), height=220,
+        title=alt.Title("Method concordance (all genes)",
+                        subtitle="FEL/MEME calls use partition-level BH q; Contrast-FEL uses raw p.",
+                        anchor="start")))
+
+
+def omega_distribution_chart(sites: pd.DataFrame) -> alt.TopLevelMixin:
+    """FEL site dN/dS per gene (log scale, clipped to [1e-3, 1e2])."""
+    df = sites[sites["method"] == "FEL"][["sample_id", "omega"]].copy()
+    df["omega"] = pd.to_numeric(df["omega"], errors="coerce").clip(1e-3, 1e2)
+    df = df.dropna()
+    return _theme(alt.Chart(df).mark_boxplot(extent="min-max", color="#56B4E9").encode(
+        y=alt.Y("sample_id:N", title=None),
+        x=alt.X("omega:Q", scale=alt.Scale(type="log"), title="FEL site dN/dS (clipped to 0.001–100)"),
+    ).properties(width=520, height=alt.Step(22),
+                 title=alt.Title("Site-level constraint across genes", anchor="start")))
+
+
+def cohort_rates_chart(summary: pd.DataFrame) -> alt.TopLevelMixin:
+    cols = [c for c in ("FEL_fraction", "MEME_fraction", "CFEL_fraction") if c in summary.columns]
+    df = summary.melt(id_vars=["sample_id"], value_vars=cols, var_name="method", value_name="fraction")
+    df["method"] = df["method"].str.replace("_fraction", "", regex=False)
+    df = df.dropna(subset=["fraction"])
+    return _theme(alt.Chart(df).mark_bar().encode(
+        y=alt.Y("sample_id:N", title=None),
+        x=alt.X("fraction:Q", title="Fraction of tested codons significant", axis=alt.Axis(format="%")),
+        color=alt.Color("method:N", title="Method",
+                        scale=alt.Scale(domain=["FEL", "MEME", "CFEL"], range=["#0072B2", "#CC79A7", "#009E73"])),
+        yOffset="method:N",
+        tooltip=["sample_id:N", "method:N", alt.Tooltip("fraction:Q", format=".2%")],
+    ).properties(width=520, height=alt.Step(12),
+                 title=alt.Title("Selection rates per gene (valid analyses only)", anchor="start")))
+
+
+def comparison_scatter(sites: pd.DataFrame) -> alt.TopLevelMixin:
+    """-log10 p in run A vs run B for matched sites."""
+    df = sites[sites["present"] == "both"].copy()
+    df["a"] = df["p_value_a"].map(neg_log10)
+    df["b"] = df["p_value_b"].map(neg_log10)
+    df = df.dropna(subset=["a", "b"])
+    hi = float(max(df["a"].max(), df["b"].max(), 1.0)) if not df.empty else 1.0
+    pts = alt.Chart(df).mark_circle(size=30, opacity=0.7).encode(
+        x=alt.X("a:Q", title="-log10 p (run A)", scale=alt.Scale(domain=[0, hi])),
+        y=alt.Y("b:Q", title="-log10 p (run B)", scale=alt.Scale(domain=[0, hi])),
+        color=alt.Color("call_change:N", title="Call",
+                        scale=alt.Scale(domain=["same", "gained", "lost", "not_comparable"],
+                                        range=["#B8B8B8", "#D55E00", "#0072B2", "#E69F00"])),
+        tooltip=["sample_id:N", "method:N", "alignment_site:Q",
+                 alt.Tooltip("p_value_a:Q", format=".3g"), alt.Tooltip("p_value_b:Q", format=".3g"),
+                 "call_change:N"],
+    )
+    diag = alt.Chart(pd.DataFrame({"x": [0, hi]})).mark_line(color="#999", strokeDash=[4, 3]).encode(x="x:Q", y="x:Q")
+    return _theme(alt.layer(diag, pts).properties(
+        width=420, height=420, title=alt.Title("Site p-values: run A vs run B", anchor="start")))

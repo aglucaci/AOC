@@ -38,7 +38,13 @@ from .parsers.relax import K_KEY, selection_shift
 from .parsers.sites import fel_site_table, meme_site_table
 from .stats import LEGACY_ALPHA
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
+
+#: HyPhy runtimes whose JSON output AOC parsers were validated against.
+#: Results from any other runtime are still parsed, but flagged in
+#: ``analysis_status.message`` and in reports until they are validated
+#: (``aoc compare-hyphy``; see docs/output-schema.md).
+TESTED_HYPHY_RUNTIMES = ("2.5.74",)
 
 SITE_METHODS = ("FEL", "MEME", "CFEL")
 BRANCH_METHODS = ("ABSREL",)
@@ -86,7 +92,7 @@ PARTITION_COLUMNS = [
     "n_codons", "first_alignment_site", "last_alignment_site",
 ]
 STATUS_COLUMNS = [
-    "sample_id", "sequence_id", "method", "method_version", "partition_id", "status",
+    "sample_id", "sequence_id", "method", "method_version", "hyphy_runtime", "partition_id", "status",
     "message", "n_tested", "n_significant", "significance_basis", "threshold",
     "correction_scope", "source_file",
 ]
@@ -134,6 +140,24 @@ def method_version(data: Mapping | None) -> str | None:
         return None
     v = (data.get("analysis") or {}).get("version") if isinstance(data.get("analysis"), Mapping) else None
     return None if v is None else str(v)
+
+
+def hyphy_runtime(data: Mapping | None) -> str | None:
+    """HyPhy version that wrote a JSON file (top-level ``runtime``), if recorded."""
+    if not isinstance(data, Mapping) or data.get("runtime") is None:
+        return None
+    return str(data["runtime"]).strip() or None
+
+
+def runtime_warning(runtime: str | None) -> str:
+    if runtime is None or runtime in TESTED_HYPHY_RUNTIMES:
+        return ""
+    return (f"untested HyPhy runtime {runtime} (validated: {', '.join(TESTED_HYPHY_RUNTIMES)}); "
+            "check with aoc compare-hyphy")
+
+
+def _join(*msgs: str) -> str:
+    return "; ".join(m for m in msgs if m)
 
 
 def _significant(value: float | None) -> bool | None:
@@ -324,7 +348,10 @@ def build_standard_tables(
             base = {"sample_id": sample, "sequence_id": sequence, "method": method,
                     "method_version": method_version(loaded.data), "partition_id": part,
                     "source_file": rel(path)}
-            srow = {**base, "status": None, "message": loaded.message, "n_tested": None,
+            runtime = hyphy_runtime(loaded.data)
+            warn = runtime_warning(runtime)
+            srow = {**base, "hyphy_runtime": runtime, "status": None,
+                    "message": _join(loaded.message, warn), "n_tested": None,
                     "n_significant": None, "significance_basis": basis,
                     "threshold": LEGACY_ALPHA if basis else None, "correction_scope": scope}
 
@@ -346,12 +373,12 @@ def build_standard_tables(
                 else:
                     rows = [{**base, **gene_row(method, loaded.data)}]
             except _PARSE_ERRORS as e:
-                srow.update(status=Status.INVALID_OUTPUT.value, message=f"parse error: {e!r}")
+                srow.update(status=Status.INVALID_OUTPUT.value, message=_join(f"parse error: {e!r}", warn))
                 status.append(srow)
                 continue
 
             if not rows:
-                srow.update(status=Status.INVALID_OUTPUT.value, message="no results in output")
+                srow.update(status=Status.INVALID_OUTPUT.value, message=_join("no results in output", warn))
                 status.append(srow)
                 continue
 
@@ -368,7 +395,7 @@ def build_standard_tables(
                 status=st.value,
                 n_tested=len(tested_rows),
                 n_significant=sum(bool(s) for s in sig) if basis else None,
-                message="some tested hypotheses have no p-value" if st is Status.PARTIAL else "",
+                message=_join("some tested hypotheses have no p-value" if st is Status.PARTIAL else "", warn),
             )
             status.append(srow)
             (site if method in SITE_METHODS else branch if method in BRANCH_METHODS else gene).extend(rows)

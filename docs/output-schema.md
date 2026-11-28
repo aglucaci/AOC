@@ -1,4 +1,4 @@
-# AOC standardized outputs (schema 1.0)
+# AOC standardized outputs (schema 1.1)
 
 AOC 2.0 adds a method-independent representation of every analysis next to the
 legacy per-method CSVs, which are unchanged. The new tables are built directly
@@ -110,11 +110,17 @@ first_alignment_site, last_alignment_site`
 
 ### `analysis_status`
 
-`sample_id, sequence_id, method, method_version, partition_id, status, message,
-n_tested, n_significant, significance_basis, threshold, correction_scope,
-source_file`
+`sample_id, sequence_id, method, method_version, hyphy_runtime, partition_id,
+status, message, n_tested, n_significant, significance_basis, threshold,
+correction_scope, source_file`
 
-`source_file` is relative to the results directory.
+- `source_file` is relative to the results directory.
+- `hyphy_runtime` (added in schema 1.1) is the HyPhy version that wrote the JSON
+  file, taken from its top-level `runtime` field.
+- If that version is not in `aoc.standard.TESTED_HYPHY_RUNTIMES` (currently
+  2.5.74), the result is still parsed. `message` then says "untested HyPhy
+  runtime …" and the reports show a warning. See "Validating a HyPhy upgrade"
+  below.
 
 ## Reports
 
@@ -139,6 +145,106 @@ aoc report --samples samples.csv --outdir results
 
 This works for results produced by older AOC versions as long as the HyPhy JSON
 files and `gard/segments.json` are present.
+
+## Reference numbering and 3D structures (AOC 2.1)
+
+Optional columns in `samples.csv`:
+
+| Column | Meaning |
+|---|---|
+| `reference_sequence` | Sequence used for residue numbering. Give its id or accession prefix as in the input FASTA, e.g. `NM_001709.5`. |
+| `structure_pdb` | PDB or mmCIF file to map results onto. Requires `reference_sequence` and `structure_chain`. |
+| `structure_chain` | Chain id in `structure_pdb` |
+
+The mapping runs in two steps (`aoc.structure`):
+
+- **Alignment to reference.** Uses the reference row of the MACSE codon
+  alignment (`{sequence}.codons.fa`), which has the same columns as the
+  analysed alignment; AOC raises an error if the widths differ.
+  - `reference_site` counts reference codons that are not gaps, so it is the
+    residue number in the reference protein as supplied.
+  - Ambiguous codons count as residues and translate to `X`.
+  - Codons containing a MACSE frameshift (`!`) get no residue number.
+- **Reference to structure.** A global protein alignment (BLOSUM62, gap
+  open −10, extend −0.5) to the chain's standard residues in the first model.
+  - `pdb_residue` is the author residue number plus insertion code.
+  - Identity and coverage are reported. The report warns when identity is
+    below 90% or coverage below 50%.
+
+Outputs are written to `results/{sample}/structure/`:
+
+| File | Content |
+|---|---|
+| `residue_map.csv` | `alignment_site, reference_site, reference_codon, reference_aa, pdb_chain, pdb_residue, pdb_aa, identical` |
+| `residue_evidence.csv` | One row per residue: `max_neg_log10` (strongest −log10 q, or p for Contrast-FEL, across methods), the significant `call`, and which `methods` made it |
+| `annotated.pdb` | A copy of the structure with `max_neg_log10` in the B-factor column (0 where there is no data). The input file is not modified. |
+| `selection.cxc`, `selection.pml` | ChimeraX and PyMOL scripts that colour residues by evidence and show significant residues as spheres |
+| `structure_info.json` | Resolved reference id, aligned pairs, identity and coverage |
+
+When a residue has several calls, one is shown, in this order:
+pervasive positive, episodic positive, Contrast-FEL, pervasive negative.
+
+The sample report gains a **Structure** tab, plus `report/structure.html`, a
+Mol* viewer coloured by B-factor.
+
+- Mol* is pinned to `aoc.report.MOLSTAR_VERSION` and loaded from
+  `cdn.jsdelivr.net`, so this one page needs internet access. The structure
+  itself is embedded in the page and is not uploaded.
+- Every other report page still works offline.
+
+## Validating a HyPhy upgrade (AOC 2.1)
+
+HyPhy 3 has not been released; the pinned version is 2.5.74. To evaluate any
+other HyPhy build, run the same samples twice and compare:
+
+```bash
+aoc run --samples samples.csv --outdir results_2.5.74
+printf 'hyphy: /path/to/hyphy\nhyphy_mpi: /path/to/HYPHYMPI\n' > candidate.yaml
+aoc run --samples samples.csv --outdir results_candidate -- --configfile candidate.yaml
+aoc compare-hyphy --a results_2.5.74 --b results_candidate --out hyphy_comparison
+```
+
+`compare-hyphy` writes `sites.csv`, `branches.csv`, `genes.csv`,
+`partitions.csv`, `status.csv`, `summary.csv` and an `index.html` with:
+
+- p-value deltas;
+- calls gained or lost;
+- status changes;
+- an A-vs-B scatter plot.
+
+Matching rules:
+
+- Sites are matched on `alignment_site`, so they stay comparable when GARD
+  places breakpoints differently. Their q-values are still partition-scoped,
+  so a moved breakpoint can change q without any change in the method.
+- Branch- and gene-level results are compared only within partitions whose
+  spans are identical in both runs.
+
+GARD is stochastic, so two runs of the same version can differ. Compare
+against a repeat run of the validated version to see the baseline noise.
+
+## Cohort atlas (AOC 2.1)
+
+```bash
+aoc cohort --results results_geneset1 results_geneset2 --out cohort
+```
+
+This combines the project-level standardized tables of any number of results
+directories. If two runs contain the same sample name, the later one is
+prefixed with its directory name as `run:sample`.
+
+It writes:
+
+- `gene_summary.csv`: per gene, site rates per method, FEL
+  positive/negative counts and median dN/dS, aBSREL branch counts, the
+  minimum BUSTED-S-MH/RELAX p-value, and the number of problem analyses.
+- `site_concordance.csv`: which methods call each significant codon.
+- The concatenated tables.
+- `index.html`, with selection rates, an UpSet-style method-concordance
+  chart and the distribution of FEL dN/dS per gene.
+
+Rates use only analyses with valid output. Failed, invalid and partial
+analyses are counted in `problem_analyses` and are never treated as zero.
 
 ## Known legacy discrepancy (not changed)
 

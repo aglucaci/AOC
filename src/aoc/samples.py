@@ -98,6 +98,33 @@ def labels_csv_path(sheet: SampleSheet, sample: str, basedir: str) -> str:
     return os.path.join(basedir, str(v))
 
 
+def structure_spec(sheet: SampleSheet, sample: str, basedir: str) -> dict | None:
+    """Optional reference/structure settings for ``sample`` (``None`` when unset).
+
+    Returns ``{"reference": id, "pdb": abs path or None, "chain": id or None}``.
+    """
+    df = sheet.frame
+    if "reference_sequence" not in df.columns:
+        return None
+    row = df[df["sample"] == sample]
+    if row.empty:
+        return None
+    r = row.iloc[0]
+
+    def get(col):
+        v = r.get(col) if col in df.columns else None
+        return None if is_missing(v) else str(v).strip()
+
+    ref = get("reference_sequence")
+    if ref is None:
+        return None
+    pdb = get("structure_pdb")
+    chain = get("structure_chain")
+    if pdb and not chain:
+        raise ValueError(f"sample {sample!r}: structure_chain is required with structure_pdb")
+    return {"reference": ref, "pdb": os.path.join(basedir, pdb) if pdb else None, "chain": chain}
+
+
 # ---------------------------------------------------------------------------
 # MACSE memory
 # ---------------------------------------------------------------------------

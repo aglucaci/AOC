@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 from collections.abc import Callable, Mapping, Sequence
 
@@ -61,7 +62,8 @@ font:inherit;color:var(--muted);cursor:pointer}nav button.on{background:var(--pa
 main{padding:8px 28px 48px;max-width:1240px}section{display:none}section.on{display:block}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin:16px 0}
 .card{background:var(--panel);border-radius:10px;padding:12px 14px}.card b{display:block;font-size:24px}
-.card span{color:var(--muted);font-size:12px}.note{color:var(--muted);font-size:13px;max-width:900px}
+.card b.long{font-size:13px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;
+-webkit-box-orient:vertical;overflow:hidden;margin-bottom:2px}.card span{color:var(--muted);font-size:12px}.note{color:var(--muted);font-size:13px;max-width:900px}
 .alert{border-left:4px solid var(--bad);background:#fff5f5;padding:8px 12px;margin:12px 0;border-radius:4px}
 .alert.warn{border-color:var(--warn);background:#fffbeb}
 table{border-collapse:collapse;font-size:12.5px;margin:6px 0 14px;width:auto;max-width:100%}
@@ -116,7 +118,7 @@ def _script_json(obj) -> str:
 
 
 def _fmt(v) -> str:
-    if v is None or (isinstance(v, float) and pd.isna(v)):
+    if v is None or v is pd.NA or (isinstance(v, float) and pd.isna(v)):
         return ""
     if isinstance(v, float):
         return f"{v:.4g}"
@@ -182,9 +184,11 @@ def page(title: str, subtitle: str, tabs: Sequence[tuple[str, str, str]], bundle
 
 
 def _cards(items: Sequence[tuple[str, object]]) -> str:
-    return '<div class="cards">' + "".join(
-        f'<div class="card"><b>{_esc(_fmt(v) if v is not None else "–")}</b><span>{_esc(k)}</span></div>'
-        for k, v in items) + "</div>"
+    def card(k, v):
+        text = _fmt(v) if v is not None else "–"
+        cls = ' class="long"' if len(text) > 14 else ""
+        return f'<div class="card"><b{cls} title="{_esc(text)}">{_esc(text)}</b><span>{_esc(k)}</span></div>'
+    return '<div class="cards">' + "".join(card(k, v) for k, v in items) + "</div>"
 
 
 def _status_alerts(status: pd.DataFrame) -> str:
@@ -201,6 +205,14 @@ def _status_alerts(status: pd.DataFrame) -> str:
         items = ", ".join(f"{r.method} P{r.partition_id}" for r in partial.itertuples())
         out.append(f'<div class="alert warn"><b>Partial results:</b> {_esc(items)} '
                    "(some tested hypotheses have no p-value).</div>")
+    if "hyphy_runtime" in status.columns:
+        from .standard import TESTED_HYPHY_RUNTIMES
+        rt = sorted({str(v) for v in status["hyphy_runtime"].dropna()} - set(TESTED_HYPHY_RUNTIMES))
+        if rt:
+            out.append(f'<div class="alert warn"><b>Untested HyPhy version:</b> results were produced by HyPhy '
+                       f"{_esc(', '.join(rt))}; AOC parsers are validated against "
+                       f"{_esc(', '.join(TESTED_HYPHY_RUNTIMES))}. Compare against a validated run with "
+                       "<code>aoc compare-hyphy</code> before relying on them.</div>")
     return "".join(out)
 
 
@@ -224,6 +236,91 @@ reported by HyPhy); <code>alignment_site</code> is the 1-based codon in the anal
 # --------------------------------------------------------------------------- #
 
 
+def structure_tab_html(structure: Mapping) -> str:
+    """``structure`` = {info: dict, evidence: DataFrame, links: {label: href}}."""
+    info = dict(structure.get("info") or {})
+    ev = structure.get("evidence")
+    out = []
+    ident = info.get("identity")
+    cov = info.get("reference_coverage")
+    if ident is not None and (ident < 0.9 or (cov is not None and cov < 0.5)):
+        out.append('<div class="alert warn"><b>Check the structure mapping:</b> reference–structure identity '
+                   f"{ident:.0%}, reference coverage {cov:.0%}. Residue correspondences may be unreliable.</div>")
+    cards = [("Reference sequence", info.get("reference_sequence")), ("Reference residues", info.get("reference_residues"))]
+    if "structure" in info:
+        cards += [("Structure / chain", f"{info['structure']} / {info.get('chain')}"),
+                  ("Aligned residues", info.get("aligned_pairs")),
+                  ("Identity", f"{ident:.1%}" if ident is not None else None),
+                  ("Reference coverage", f"{cov:.1%}" if cov is not None else None)]
+    out.append(_cards(cards))
+    links = structure.get("links") or {}
+    if links:
+        out.append("<ul>" + "".join(f'<li><a href="{_esc(h)}">{_esc(k)}</a></li>' for k, h in links.items()) + "</ul>")
+    out.append('<p class="note"><code>reference_site</code> is the residue number in the reference sequence '
+               "(alignment gaps skipped). The annotated PDB stores the maximum −log10 q (FEL, MEME) or p "
+               "(Contrast-FEL) across methods in the B-factor column; residues without data have 0.</p>")
+    if ev is not None and not ev.empty:
+        called = ev[ev["call"].notna()]
+        cols = [c for c in ("alignment_site", "reference_site", "reference_aa", "pdb_chain", "pdb_residue",
+                            "pdb_aa", "call", "methods", "max_neg_log10") if c in ev.columns]
+        out.append("<h3>Residues with significant calls</h3>" + table_html(called, "structure-sig", cols,
+                                                                           filterable=True, status_col=None))
+        out.append("<h3>All mapped residues</h3>" + table_html(ev, "structure-all", cols, filterable=True,
+                                                               max_rows=3000, status_col=None))
+    return "".join(out)
+
+
+MOLSTAR_VERSION = "5.13.1"
+
+
+def structure_viewer_html(sample: str, pdb_text: str, evidence: pd.DataFrame | None = None) -> str:
+    """Standalone Mol* page. Unlike the reports it loads Mol* from a pinned CDN (needs internet)."""
+    from .structure import CALL_COLORS
+
+    cdn = f"https://cdn.jsdelivr.net/npm/molstar@{MOLSTAR_VERSION}/build/viewer"
+    rows = ""
+    if evidence is not None and not evidence.empty:
+        called = evidence[evidence["call"].notna() & evidence["pdb_residue"].notna()]
+        rows = "".join(
+            f'<tr><td>{_esc(r.pdb_residue)}</td><td>{_esc(r.pdb_aa)}</td><td>{_esc(_fmt(r.reference_site))}</td>'
+            f'<td><span class="sw" style="background:{CALL_COLORS.get(r.call, "#999")}"></span>{_esc(r.call)}</td>'
+            f"<td>{_esc(r.methods)}</td></tr>" for r in called.itertuples())
+    legend = "".join(f'<li><span class="sw" style="background:{c}"></span>{_esc(k)}</li>' for k, c in CALL_COLORS.items())
+    pdb_safe = pdb_text.replace("</", "<\\/")
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AOC structure: {_esc(sample)}</title>
+<link rel="stylesheet" href="{cdn}/molstar.css">
+<script src="{cdn}/molstar.js"></script>
+<style>body{{margin:0;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1d2330}}
+header{{height:52px;padding:8px 16px;border-bottom:1px solid #e3e7ee;box-sizing:border-box}}
+header b{{font-size:16px}}#app{{position:absolute;left:0;right:360px;top:52px;bottom:0}}
+aside{{position:absolute;right:0;width:360px;top:52px;bottom:0;overflow:auto;padding:10px 14px;box-sizing:border-box;
+border-left:1px solid #e3e7ee}}table{{border-collapse:collapse;width:100%;font-size:12px}}
+td,th{{border-bottom:1px solid #eee;padding:3px 6px;text-align:left}}.sw{{display:inline-block;width:10px;height:10px;
+border-radius:2px;margin-right:6px}}ul{{list-style:none;padding:0}}.note{{color:#5f6b7a}}</style></head><body>
+<header><b>AOC structure view: {_esc(sample)}</b> &nbsp;<span class="note">Mol* {MOLSTAR_VERSION} loaded from
+cdn.jsdelivr.net. Your structure stays in this file and is not uploaded.</span></header>
+<div id="app"></div>
+<aside><p class="note">Coloured by B-factor = max −log10 q/p across site methods (blue: weak, red: strong evidence;
+threshold {LEGACY_ALPHA:g} ≈ {-math.log10(LEGACY_ALPHA):.1f}). Significant calls:</p>
+<ul>{legend}</ul><table><thead><tr><th>PDB</th><th>aa</th><th>ref</th><th>call</th><th>methods</th></tr></thead>
+<tbody>{rows}</tbody></table></aside>
+<script id="aoc-pdb" type="text/plain">{pdb_safe}</script>
+<script>
+molstar.Viewer.create('app', {{layoutIsExpanded:false, layoutShowControls:false, layoutShowSequence:true,
+  layoutShowLog:false, layoutShowLeftPanel:false, viewportShowExpand:false}}).then(async (viewer) => {{
+  const plugin = viewer.plugin;
+  const data = await plugin.builders.data.rawData({{data: document.getElementById('aoc-pdb').textContent, label: 'AOC'}});
+  const traj = await plugin.builders.structure.parseTrajectory(data, 'pdb');
+  await plugin.builders.structure.hierarchy.applyPreset(traj, 'default',
+    {{representationPresetParams: {{theme: {{globalName: 'uncertainty'}}}}}});
+  plugin.managers.camera.reset();
+  window.aocViewer = viewer;
+}}).catch(e => {{ document.getElementById('app').textContent = 'Mol* failed to load (offline?): ' + e; }});
+</script></body></html>"""
+
+
 def sample_report_html(
     sample: str,
     tables: Mapping[str, pd.DataFrame],
@@ -233,6 +330,7 @@ def sample_report_html(
     software: Mapping | None = None,
     downloads: Mapping[str, str] | None = None,
     bundle: str = "",
+    structure: Mapping | None = None,
 ) -> str:
     sites = tables["site_selection"]
     branches = tables["branch_selection"]
@@ -318,9 +416,11 @@ def sample_report_html(
     prov += METHOD_NOTES
 
     tabs = [("overview", "Overview", overview), ("landscape", "Landscape", landscape),
-            ("branches", "Branches", branch_tab), ("gene", "Gene-wide", gene_tab),
-            ("recombination", "Recombination", recomb), ("qc", "QC", qc),
-            ("status", "Status", status_tab), ("provenance", "Provenance", prov)]
+            ("branches", "Branches", branch_tab), ("gene", "Gene-wide", gene_tab)]
+    if structure:
+        tabs.append(("structure", "Structure", structure_tab_html(structure)))
+    tabs += [("recombination", "Recombination", recomb), ("qc", "QC", qc),
+             ("status", "Status", status_tab), ("provenance", "Provenance", prov)]
     subtitle = f"Sequence set <b>{_esc(sequence)}</b> · AOC {_esc(__version__)}"
     return page(f"AOC report: {sample}", subtitle, tabs, bundle)
 
@@ -394,7 +494,8 @@ def _read_json_or_none(path):
 
 def write_sample_report(sample: str, standard_dir: str, out_html: str, out_spec: str,
                         retention_csv: str | None = None, gard_json: str | None = None,
-                        software_json: str | None = None, bundle: str | None = None) -> None:
+                        software_json: str | None = None, bundle: str | None = None,
+                        structure_dir: str | None = None) -> None:
     from . import atlas
     from .gard import gard_summary
     from .standard import read_standard_tables, standard_table_paths
@@ -418,12 +519,34 @@ def write_sample_report(sample: str, standard_dir: str, out_html: str, out_spec:
                  for name, path in standard_table_paths(standard_dir).items()}
     downloads["landscape.vl.json (Vega-Lite spec)"] = os.path.relpath(out_spec, report_dir)
 
+    structure = None
+    if structure_dir and os.path.exists(os.path.join(structure_dir, "residue_evidence.csv")):
+        ev = pd.read_csv(os.path.join(structure_dir, "residue_evidence.csv"),
+                         dtype={"pdb_residue": "string", "pdb_chain": "string"})
+        links = {}
+        for name, label in (("residue_map.csv", "residue_map.csv (alignment → reference → PDB)"),
+                            ("residue_evidence.csv", "residue_evidence.csv"),
+                            ("annotated.pdb", "annotated.pdb (B-factor = evidence)"),
+                            ("selection.cxc", "selection.cxc (ChimeraX)"),
+                            ("selection.pml", "selection.pml (PyMOL)")):
+            path = os.path.join(structure_dir, name)
+            if os.path.exists(path):
+                links[label] = os.path.relpath(path, report_dir)
+        pdb = os.path.join(structure_dir, "annotated.pdb")
+        if os.path.exists(pdb):
+            viewer = os.path.join(report_dir, "structure.html")
+            with open(pdb) as fh:
+                write_text(viewer, structure_viewer_html(sample, fh.read(), ev))
+            links = {"Interactive 3D view (Mol*, needs internet)": "structure.html", **links}
+        structure = {"info": _read_json_or_none(os.path.join(structure_dir, "structure_info.json")),
+                     "evidence": ev, "links": links}
+
     write_text(out_spec, json.dumps(specs["landscape"] or {}, indent=1, default=str))
     write_text(out_html, sample_report_html(
         sample, tables, specs, retention=retention,
         gard_summary=gard_summary(gard) if gard else None,
         software=_read_json_or_none(software_json), downloads=downloads,
-        bundle=vega_bundle() if bundle is None else bundle))
+        bundle=vega_bundle() if bundle is None else bundle, structure=structure))
 
 
 def write_project_index(standard_dirs: Mapping[str, str], report_paths: Mapping[str, str],
@@ -444,3 +567,67 @@ def write_project_index(standard_dirs: Mapping[str, str], report_paths: Mapping[
     links = {s: os.path.relpath(p, index_dir) for s, p in report_paths.items()}
     write_text(out_html, project_index_html(summary, status, heat, links,
                                             bundle=vega_bundle() if bundle is None else bundle))
+
+
+# --------------------------------------------------------------------------- #
+# HyPhy comparison and cohort pages (AOC 2.1)
+# --------------------------------------------------------------------------- #
+
+
+def comparison_html(res: Mapping[str, pd.DataFrame], dir_a: str, dir_b: str, bundle: str = "") -> str:
+    from . import atlas
+
+    summary, sites, parts, status = res["summary"], res["sites"], res["partitions"], res["status"]
+    runtimes = lambda col: ", ".join(sorted({str(v) for v in status[col].dropna()})) or "unknown"  # noqa: E731
+    n_diff_parts = int((~parts["same_span"]).sum()) if not parts.empty else 0
+    n_status = int(status["status_changed"].sum()) if not status.empty else 0
+    gained = int(pd.to_numeric(summary.get("gained"), errors="coerce").fillna(0).sum()) if not summary.empty else 0
+    lost = int(pd.to_numeric(summary.get("lost"), errors="coerce").fillna(0).sum()) if not summary.empty else 0
+    alerts = ""
+    if n_diff_parts:
+        alerts += (f'<div class="alert warn"><b>{n_diff_parts} partition(s) differ</b> between runs (GARD is '
+                   "stochastic). Sites are still matched on alignment codons, but q-values are partition-scoped "
+                   "and branch/gene results in those partitions are not compared.</div>")
+    if n_status:
+        alerts += f'<div class="alert"><b>{n_status} analyses changed status</b> (see the Status tab).</div>'
+    overview = (alerts + _cards([("Run A HyPhy", runtimes("hyphy_runtime_a")), ("Run B HyPhy", runtimes("hyphy_runtime_b")),
+                                 ("Site/branch calls gained", gained), ("Site/branch calls lost", lost),
+                                 ("Partitions differing", n_diff_parts), ("Status changes", n_status)])
+                + f'<p class="note">A = <code>{_esc(dir_a)}</code>; B = <code>{_esc(dir_b)}</code>.</p>'
+                + table_html(summary, "cmp-summary", status_col=None)
+                + chart_html("cmp-scatter", atlas.spec(atlas.comparison_scatter(sites)) if not sites.empty else None))
+    changed = sites[sites.get("call_change", pd.Series(dtype=str)).isin(["gained", "lost"])] if not sites.empty else sites
+    tabs = [("overview", "Overview", overview),
+            ("sites", "Changed calls", table_html(changed, "cmp-changed", status_col=None, filterable=True)),
+            ("partitions", "Partitions", table_html(parts, "cmp-parts", status_col=None)),
+            ("status", "Status", table_html(status, "cmp-status", status_col=None, filterable=True))]
+    return page("AOC HyPhy comparison", "Same samples, two result sets", tabs, bundle)
+
+
+def cohort_html(summary: pd.DataFrame, conc: pd.DataFrame, t: Mapping[str, pd.DataFrame],
+                results_dirs: Sequence[str], bundle: str = "") -> str:
+    from . import atlas
+
+    status, sites = t["analysis_status"], t["site_selection"]
+    problems = int(status["status"].isin(["failed", "invalid_output", "partial"]).sum()) if not status.empty else 0
+    alerts = (f'<div class="alert"><b>{problems} analyses</b> failed, were unreadable or partial; they are excluded '
+              "from rates, not counted as zero.</div>" if problems else "")
+    overview = (alerts + _cards([("Genes / samples", len(summary)), ("Result sets", len(results_dirs)),
+                                 ("Codons", int(pd.to_numeric(summary.get("codons"), errors="coerce").sum())
+                                  if not summary.empty else 0),
+                                 ("Significant codons (any site method)", len(conc)),
+                                 ("Problem analyses", problems)])
+                + chart_html("rates", atlas.spec(atlas.cohort_rates_chart(summary)) if not summary.empty else None)
+                + chart_html("concordance", atlas.spec(atlas.concordance_chart(conc)) if not conc.empty else None,
+                             "No significant codons.")
+                + chart_html("omega", atlas.spec(atlas.omega_distribution_chart(sites))
+                             if not sites.empty and (sites["method"] == "FEL").any() else None, "No FEL results.")
+                + METHOD_NOTES)
+    tabs = [("overview", "Overview", overview),
+            ("genes", "Genes", table_html(summary, "genes", filterable=True, status_col=None)),
+            ("concordance", "Concordance", table_html(conc, "conc", filterable=True, status_col=None, max_rows=5000)),
+            ("status", "Status", table_html(status, "cohort-status", ["run", "sample_id", "method", "partition_id",
+                                                                      "status", "message", "hyphy_runtime"],
+                                            filterable=True))]
+    return page("AOC cohort atlas", f"{len(summary)} gene(s) from {len(results_dirs)} result set(s) · AOC "
+                f"{_esc(__version__)}", tabs, bundle)

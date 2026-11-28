@@ -153,6 +153,21 @@ BDNF-8,data/BDNF/BDNF-8.fasta,data/BDNF/BDNF-8.sequence_labels.csv
 tiny-no-labels,tests/data/tiny.fasta,
 ```
 
+Optional columns (AOC 2.1) map results onto a reference sequence and a 3D
+structure:
+
+- `reference_sequence`: an id or accession from the input FASTA, e.g. `NM_001709.5`.
+- `structure_pdb`: a PDB or mmCIF file.
+- `structure_chain`: the chain to use.
+
+```
+sample,codon_fasta,reference_sequence,structure_pdb,structure_chain
+BDNF-8,data/BDNF/BDNF-8.fasta,NM_001709.5,structures/bdnf.pdb,A
+```
+
+See [docs/output-schema.md](docs/output-schema.md) for the outputs and the
+coordinate conventions.
+
 Each row corresponds to one foreground/background analysis. If
 `sequence_labels_csv` is omitted or blank, AOC runs methods that do not require
 branch labels and skips label-required methods with explicit placeholder output.
@@ -565,6 +580,13 @@ HyPhy:
 
 ```bash
 aoc report --samples samples.csv --outdir results
+```
+
+Compare result sets or build a cross-gene atlas (AOC 2.1):
+
+```bash
+aoc compare-hyphy --a results_A --b results_B --out hyphy_comparison   # e.g. two HyPhy versions
+aoc cohort --results results_set1 results_set2 --out cohort            # comparative atlas
 ```
 
 ---

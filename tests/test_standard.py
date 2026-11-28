@@ -288,5 +288,7 @@ def test_report_command_only_allows_report_rules():
     i = cmd.index("--allowed-rules")
     assert cmd[i - 1] == "out/index.html"  # target before nargs option
     assert cmd[i + 1: i + 1 + len(cli.REPORT_RULES)] == cli.REPORT_RULES
+    f = cmd.index("--forcerun")
+    assert cmd[f + 1: f + 1 + len(cli.REPORT_RULES)] == cli.REPORT_RULES
     assert cmd[cmd.index("--rerun-triggers") + 1] == "mtime"
     assert cmd.index("--rerun-triggers") < cmd.index("--config")

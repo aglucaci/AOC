@@ -8,6 +8,8 @@
     aoc report   --samples samples.csv [--outdir results] [--cores N] [--dry-run]
                  (rebuild standardized tables + HTML reports from existing
                   results; never re-runs alignment, GARD or HyPhy)
+    aoc compare-hyphy --a results_A --b results_B [--out hyphy_comparison]
+    aoc cohort   --results results1 [results2 ...] [--out cohort]
 
 ``run_AOC.sh`` remains supported; this is a thin, testable alternative.
 """
@@ -120,15 +122,58 @@ def build_run_command(args, extra) -> list[str]:
 
 
 #: Rules ``aoc report`` may execute; everything upstream must already exist.
-REPORT_RULES = ["SequenceRetention", "StandardizedTables", "RunProvenance", "AOCReport", "ProjectIndex"]
+REPORT_RULES = ["SequenceRetention", "StandardizedTables", "StructureMap", "RunProvenance", "AOCReport",
+                "ProjectIndex"]
 
 
 def build_report_command(args, extra) -> list[str]:
     outdir = args.outdir or "results"
     target = str(Path(outdir) / "index.html")
-    # Targets must precede --allowed-rules (nargs) and --config.
-    report_args = [target, "--allowed-rules", *REPORT_RULES, "--rerun-triggers", "mtime"]
+    # Targets must precede the nargs options and --config. Report rules are
+    # cheap and always rebuilt (so a newer AOC refreshes old reports); nothing
+    # upstream is allowed to run.
+    report_args = [target, "--allowed-rules", *REPORT_RULES, "--forcerun", *REPORT_RULES,
+                   "--rerun-triggers", "mtime"]
     return build_run_command(args, report_args + list(extra))
+
+
+def _require_standard(dirs) -> list[str]:
+    missing = [d for d in dirs if not (Path(d) / "standard" / "analysis_status.csv").exists()]
+    for d in missing:
+        print(f"  no standardized tables in {d}/standard (run `aoc report` for it first)", file=sys.stderr)
+    return missing
+
+
+def cmd_compare_hyphy(args) -> int:
+    from .compare import write_comparison
+
+    if _require_standard([args.a, args.b]):
+        return 1
+    res = write_comparison(args.a, args.b, args.out)
+    s = res["summary"]
+    gained = int(pd_sum(s, "gained"))
+    lost = int(pd_sum(s, "lost"))
+    print(f"compare-hyphy: {gained} call(s) gained, {lost} lost, "
+          f"{int((~res['partitions']['same_span']).sum())} partition(s) differ -> {args.out}/index.html")
+    return 0
+
+
+def cmd_cohort(args) -> int:
+    from .cohort import write_cohort
+
+    if _require_standard(args.results):
+        return 1
+    res = write_cohort(args.results, args.out)
+    print(f"cohort: {len(res['gene_summary'])} gene(s) -> {args.out}/index.html")
+    return 0
+
+
+def pd_sum(df, col) -> float:
+    if df is None or df.empty or col not in df.columns:
+        return 0
+    import pandas as pd
+
+    return float(pd.to_numeric(df[col], errors="coerce").fillna(0).sum())
 
 
 def cmd_run(args, extra) -> int:
@@ -170,6 +215,15 @@ def main(argv=None) -> int:
     p.add_argument("--profile")
     p.add_argument("--dry-run", "-n", action="store_true")
 
+    p = sub.add_parser("compare-hyphy", help="compare two result sets (e.g. two HyPhy versions)")
+    p.add_argument("--a", required=True, help="reference results directory (validated HyPhy)")
+    p.add_argument("--b", required=True, help="candidate results directory")
+    p.add_argument("--out", default="hyphy_comparison")
+
+    p = sub.add_parser("cohort", help="comparative atlas across one or more results directories")
+    p.add_argument("--results", nargs="+", required=True)
+    p.add_argument("--out", default="cohort")
+
     args = parser.parse_args(argv)
     if args.command == "version":
         return cmd_version(args)
@@ -177,6 +231,10 @@ def main(argv=None) -> int:
         return cmd_doctor(args)
     if args.command == "validate":
         return cmd_validate(args)
+    if args.command == "compare-hyphy":
+        return cmd_compare_hyphy(args)
+    if args.command == "cohort":
+        return cmd_cohort(args)
     if args.command == "report":
         cmd = build_report_command(args, extra)
         print("+ " + " ".join(cmd), flush=True)

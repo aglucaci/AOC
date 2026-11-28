@@ -14,7 +14,8 @@ selection in protein-coding genes, built on Snakemake and HyPhy.
 - `src/aoc/` — importable Python: `samples`, `gard`, `labels`,
   `preprocessing`, `parsers/` (one module per HyPhy method), `tables`,
   `stats`, `plots`, `standard` (standardized tables + analysis status), `qc`,
-  `provenance`, `atlas` (interactive charts), `report`, `cli`.
+  `provenance`, `atlas` (interactive charts), `structure`, `compare`,
+  `cohort`, `report`, `cli`.
 - `docs/output-schema.md` — standardized output contract and coordinates.
 - `config/config.yaml` + `config/schemas/` — configuration and its JSON Schemas.
 - `profiles/local`, `profiles/slurm` — Snakemake execution profiles.
@@ -31,6 +32,8 @@ aoc validate --samples tests/data/tiny_samples.csv
 aoc run --samples tests/data/tiny_samples.csv --outdir /tmp/aoc -n   # dry run
 aoc doctor                                  # executables + bundled files
 aoc report --samples S --outdir R          # rebuild reports, no HyPhy rerun
+aoc compare-hyphy --a A --b B               # diff two result sets
+aoc cohort --results R1 R2                  # cross-gene atlas
 bash tests/test_installation.sh             # full tiny run (~5-15 min, needs HyPhy)
 ```
 
@@ -46,6 +49,10 @@ bash tests/test_installation.sh             # full tiny run (~5-15 min, needs Hy
   per partition, not per gene.
 - Do not change scientific defaults or pinned scientific executables
   (hyphy, tn93, fasttree, macse) without documentation and validation.
+- Add a HyPhy version to `aoc.standard.TESTED_HYPHY_RUNTIMES` only after an
+  `aoc compare-hyphy` validation against 2.5.74, documented in the PR.
+- Structure mapping must never shift coordinates silently: keep the
+  alignment-width check and report identity/coverage.
 
 ## Coding requirements
 

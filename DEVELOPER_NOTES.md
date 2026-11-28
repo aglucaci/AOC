@@ -137,7 +137,9 @@ samples.csv
 - `src/aoc/`: Python package — `samples`, `gard`, `labels`, `preprocessing`,
   `parsers/` (one module per HyPhy method), `tables`, `stats`, `plots`,
   `standard` (method-independent tables + analysis status), `qc`, `provenance`,
-  `atlas` (interactive Vega-Lite charts), `report`, and the `aoc` CLI (`cli`).
+  `atlas` (interactive Vega-Lite charts), `structure` (reference numbering,
+  PDB mapping), `compare` (two result sets), `cohort` (cross-gene atlas),
+  `report`, and the `aoc` CLI (`cli`).
 - `docs/output-schema.md`: standardized output contract and coordinate conventions.
 - `config/schemas/`: JSON Schemas for the config and `samples.csv`.
 - `profiles/`: Snakemake execution profiles (`local`, `slurm`).
@@ -303,8 +305,17 @@ results/{sample}/summary/executive_summary.html
 - `AOCReport` writes `results/{sample}/report/index.html`.
 - `ProjectIndex` writes `results/index.html` and `results/standard/`.
 
-`aoc report` runs only these rules (`--allowed-rules`, `--rerun-triggers mtime`),
-so reports can be rebuilt without re-running HyPhy.
+`StructureMap` writes `results/{sample}/structure/` for samples with
+`reference_sequence` (and optionally `structure_pdb`/`structure_chain`).
+
+`aoc report` runs only these rules, always rebuilding them
+(`--allowed-rules`, `--forcerun`, `--rerun-triggers mtime`). Reports can
+therefore be refreshed with a newer AOC without re-running HyPhy.
+
+To validate a new HyPhy, run both versions and use `aoc compare-hyphy`. Then
+add the version to `aoc.standard.TESTED_HYPHY_RUNTIMES` and document the
+differences in the PR. The Mol* version used by `structure.html` is
+`aoc.report.MOLSTAR_VERSION`.
 
 ### Output contract
 
