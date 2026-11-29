@@ -1,0 +1,44 @@
+name: Container
+
+# Builds the AOC runtime image from envs/AOC.conda-lock.yml and publishes it to
+# GHCR on release tags. Use the printed digest (…@sha256:…) in `container:`.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/aoc
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - name: Smoke test
+        run: docker run --rm "ghcr.io/${{ github.repository_owner }}/aoc@${{ steps.build.outputs.digest }}" aoc doctor
+      - name: Record digest
+        run: |
+          echo "container: docker://ghcr.io/${{ github.repository_owner }}/aoc@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"

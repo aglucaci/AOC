@@ -1,0 +1,8 @@
+# Rule environment for --software-deployment-method conda (AOC 2.2).
+# Pins must match envs/AOC.yaml (checked by tests/test_v22.py). Exact builds:
+# iqtree.<platform>.pin.txt, regenerated with scripts/pin_rule_envs.py.
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - iqtree=3.1.4
