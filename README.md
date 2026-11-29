@@ -110,6 +110,13 @@ bash install.sh AOC envs/AOC.yaml
 conda-lock install --name AOC envs/AOC.conda-lock.yml
 ```
 
+AOC 2.2 can also run each tool in its own pinned environment
+(`-- --sdm conda`) or in a container image referenced by digest
+(`container:` + `-- --sdm apptainer`). See
+[docs/reproducibility.md](docs/reproducibility.md), which also covers the
+optional IQ-TREE tree backend (`tree_builder: iqtree`; FastTree remains the
+validated default).
+
 ### Optional: Force a frontend
 
 ```bash
@@ -589,6 +596,10 @@ aoc compare-hyphy --a results_A --b results_B --out hyphy_comparison   # e.g. tw
 aoc cohort --results results_set1 results_set2 --out cohort            # comparative atlas
 ```
 
+Since AOC 2.2 the standardized tables are also written as Parquet
+(`results/standard/*.parquet`) for fast querying across many runs; set
+`parquet: false` to skip them.
+
 ---
 
 ### HyPhy JSON Output
@@ -829,6 +840,10 @@ A typical workflow for interpreting AOC results is:
 ---
 
 ## Additional Documentation
+
+- [docs/output-schema.md](docs/output-schema.md): standardized outputs, coordinates, reports
+- [docs/reproducibility.md](docs/reproducibility.md): rule environments, container, tree backend, Parquet
+- [CHANGELOG.md](CHANGELOG.md): changes per release
 
 Detailed explanations of each method and its statistical output are available in the HyPhy documentation:
 

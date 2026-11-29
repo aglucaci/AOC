@@ -11,6 +11,8 @@ rule recombination:
     threads: GARD_PROCESSORS
     log:
         os.path.join(LOGDIR, "recombination.{sequence}.log")
+    conda:
+        "../../envs/rules/hyphy.yaml"
     shell:
         r"""
         {MPIRUN} -np {threads} {HYPHY_MPI} GARD --alignment {input.msa} --rv GDD --output {output.gard_json} --mode Faster ENV='TOLERATE_NUMERICAL_ERRORS=1;' \

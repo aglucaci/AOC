@@ -13,13 +13,16 @@ selection in protein-coding genes, built on Snakemake and HyPhy.
   `tables`, `summary`, `report`). Rules call into `src/aoc/`; keep logic out of them.
 - `src/aoc/` — importable Python: `samples`, `gard`, `labels`,
   `preprocessing`, `parsers/` (one module per HyPhy method), `tables`,
-  `stats`, `plots`, `standard` (standardized tables + analysis status), `qc`,
-  `provenance`, `atlas` (interactive charts), `structure`, `compare`,
+  `stats`, `plots`, `standard` (standardized tables + analysis status, CSV/Parquet), `qc`,
+  `provenance`, `atlas` (interactive charts), `phylo` (tree backends, tip checks),
+  `structure`, `compare`,
   `cohort`, `report`, `cli`.
 - `docs/output-schema.md` — standardized output contract and coordinates.
 - `config/config.yaml` + `config/schemas/` — configuration and its JSON Schemas.
 - `profiles/local`, `profiles/slurm` — Snakemake execution profiles.
-- `envs/AOC.yaml` (pins) + `envs/AOC.conda-lock.yml` (exact builds).
+- `envs/AOC.yaml` (pins) + `envs/AOC.conda-lock.yml` (exact builds);
+  `envs/rules/*.yaml` + `*.pin.txt` (per-rule envs, same pins); `Dockerfile`.
+- `docs/reproducibility.md` — rule envs, container, tree backend, Parquet.
 - `tests/` — unit tests and byte-for-byte regression tests
   (`tests/fixtures/tiny`, produced by AOC 1.8).
 
@@ -28,6 +31,7 @@ selection in protein-coding genes, built on Snakemake and HyPhy.
 ```bash
 pytest -q                                   # unit + regression tests (fast)
 pytest -q tests/test_regression_tiny.py     # scientific regression only
+AOC_REQUIRE_BROWSER=1 pytest -q tests/test_report_browser.py  # reports in Chromium (Playwright)
 aoc validate --samples tests/data/tiny_samples.csv
 aoc run --samples tests/data/tiny_samples.csv --outdir /tmp/aoc -n   # dry run
 aoc doctor                                  # executables + bundled files
@@ -48,7 +52,11 @@ bash tests/test_installation.sh             # full tiny run (~5-15 min, needs Hy
 - Do not change multiple-testing scope silently: FEL/MEME FDR is currently
   per partition, not per gene.
 - Do not change scientific defaults or pinned scientific executables
-  (hyphy, tn93, fasttree, macse) without documentation and validation.
+  (hyphy, tn93, fasttree, macse, iqtree) without documentation and validation.
+- FastTree stays the default tree builder; trees must pass
+  `aoc.phylo.check_tree_tips` (tip names == alignment ids).
+- Rule environments in `envs/rules/` must use the same pins as `envs/AOC.yaml`;
+  regenerate pin files with `scripts/pin_rule_envs.py`.
 - Add a HyPhy version to `aoc.standard.TESTED_HYPHY_RUNTIMES` only after an
   `aoc compare-hyphy` validation against 2.5.74, documented in the PR.
 - Structure mapping must never shift coordinates silently: keep the

@@ -9,22 +9,46 @@ rule fasttree_partition:
         tree=os.path.join(str(OUTROOT), "sequences", "{sequence}", "trees", "part{part}", "FastTree.treefile")
     log:
         os.path.join(LOGDIR, "fasttree_partition.{sequence}.part{part}.log")
+    conda:
+        "../../envs/rules/fasttree.yaml"
     shell:
         r"""
         mkdir -p {OUTROOT}/sequences/{wildcards.sequence}/trees/part{wildcards.part}
         {FASTTREE} -nt -gtr {input.aln} > {output.tree} 2> {log}
         """
 
+# Optional backend (tree_builder: iqtree). Only requested when selected.
+rule iqtree_partition:
+    input:
+        aln=lambda wc: _partition_fasta_by_sequence(wc.sequence, wc.part)
+    output:
+        tree=os.path.join(str(OUTROOT), "sequences", "{sequence}", "trees", "part{part}", "IQTREE.treefile")
+    params:
+        args=lambda wc, input, output: " ".join(aoc_phylo.iqtree_args(
+            input.aln, output.tree[:-len(".treefile")], IQTREE_MODEL, IQTREE_SEED, IQTREE_THREADS))
+    threads: IQTREE_THREADS
+    log:
+        os.path.join(LOGDIR, "iqtree_partition.{sequence}.part{part}.log")
+    conda:
+        "../../envs/rules/iqtree.yaml"
+    shell:
+        r"""
+        mkdir -p {OUTROOT}/sequences/{wildcards.sequence}/trees/part{wildcards.part}
+        {IQTREE} {params.args} > {log} 2>&1
+        """
+
 rule label_tree_TestForeground_partition:
     input:
-        tree=lambda wc: fasttree_tree_file(sequence_for_sample(wc.sample), wc.part),
+        tree=lambda wc: partition_tree_file(sequence_for_sample(wc.sample), wc.part),
+        aln=_partition_fasta,
         test_list=_test_list_for_sample
     output:
-        tree=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", "FastTree.labelled.treefile")
+        tree=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", f"{TREE_NAME}.labelled.treefile")
     log:
         os.path.join(LOGDIR, "label_tree_TestForeground_partition.{sample}.part{part}.log")
     run:
         os.makedirs(os.path.dirname(output.tree), exist_ok=True)
+        aoc_phylo.check_tree_tips(input.tree, input.aln)
         logp = log_file(log)
         with open(logp, "a") as L:
             L.write("START\n")
@@ -50,6 +74,8 @@ rule FEL_partition:
         branch_arg=lambda wc: _branch_arg(wc.sample)
     log:
         os.path.join(LOGDIR, "FEL_partition.{sample}.part{part}.log")
+    conda:
+        "../../envs/rules/hyphy.yaml"
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}
@@ -66,6 +92,8 @@ rule MEME_partition:
         branch_arg=lambda wc: _branch_arg(wc.sample)
     log:
         os.path.join(LOGDIR, "MEME_partition.{sample}.part{part}.log")
+    conda:
+        "../../envs/rules/hyphy.yaml"
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}
@@ -82,6 +110,8 @@ rule ABSREL_partition:
         branch_arg=lambda wc: _branch_arg(wc.sample)
     log:
         os.path.join(LOGDIR, "ABSREL_partition.{sample}.part{part}.log")
+    conda:
+        "../../envs/rules/hyphy.yaml"
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}
@@ -98,6 +128,8 @@ rule BUSTEDS_MH_partition:
         branch_arg=lambda wc: _branch_arg(wc.sample)
     log:
         os.path.join(LOGDIR, "BUSTEDS_MH_partition.{sample}.part{part}.log")
+    conda:
+        "../../envs/rules/hyphy.yaml"
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}

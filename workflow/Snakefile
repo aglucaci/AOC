@@ -10,7 +10,7 @@
 #   rules/preprocessing.smk   MACSE, CLN, strike-ambigs, dedup, TN93
 #   rules/recombination.smk   GARD + parse_gard checkpoint
 #   rules/labels.smk          branch labels -> Test list
-#   rules/selection.smk       FastTree + HyPhy methods
+#   rules/selection.smk       trees (FastTree or IQ-TREE) + HyPhy methods
 #   rules/tables.smk          HyPhy JSON -> tables/figures, merges
 #   rules/summary.smk         merged figures, overview, executive summary
 #   rules/report.smk          standardized tables, QC, provenance, HTML reports
@@ -20,6 +20,10 @@
 configfile: "config/config.yaml"
 
 include: "rules/common.smk"
+
+# Optional pinned container for shell rules (--software-deployment-method apptainer).
+if config.get("container"):
+    container: config["container"]
 
 
 rule all:
@@ -46,6 +50,7 @@ ruleorder:
     build_header_map_and_test_list >
     parse_gard >
     fasttree_partition >
+    iqtree_partition >
     label_tree_TestForeground_partition >
     FEL_partition >
     MEME_partition >

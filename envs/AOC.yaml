@@ -1,9 +1,9 @@
 name: AOC
 # Exact, reproducible builds are recorded in envs/AOC.conda-lock.yml
 # (regenerate with: conda-lock lock -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml
-#   -p linux-64 -p osx-64 -p osx-arm64).
+#   --virtual-package-spec envs/virtual-packages.yml -p linux-64 -p osx-64 -p osx-arm64).
 #
-# Scientific executables (hyphy, tn93, fasttree, macse) are pinned at the
+# Scientific executables (hyphy, tn93, fasttree, macse, iqtree) are pinned at the
 # versions AOC results were validated against. Upgrading them can change
 # biological results and requires regression validation; do not bump casually.
 channels:
@@ -22,6 +22,7 @@ dependencies:
   - tn93=1.0.15
   - fasttree=2.2.0
   - macse=2.07
+  - iqtree=3.1.4      # optional tree backend (tree_builder: iqtree)
   - openjdk
 
   # Python libraries used by the workflow
@@ -30,6 +31,7 @@ dependencies:
   - statsmodels=0.15.0
   - altair=6.3.0
   - vl-convert-python=1.9.0.post1
+  - pyarrow=26.0.1     # Parquet copies of the standardized tables
 
   # Testing
   - pytest

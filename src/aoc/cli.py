@@ -65,6 +65,8 @@ def cmd_doctor(args) -> int:
     cfg = _load_config(Path(args.config))
     problems = 0
     names = [cfg.get(k, default) for k, default in EXECUTABLES.items()] + EXTRA_EXECUTABLES
+    if cfg.get("tree_builder", "fasttree") == "iqtree":
+        names.append(cfg.get("iqtree", "iqtree3"))
     for name in names:
         path = shutil.which(name)
         print(f"  {'ok     ' if path else 'MISSING'}  {name}{'  -> ' + path if path else ''}")

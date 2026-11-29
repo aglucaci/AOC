@@ -15,17 +15,22 @@ results/
     partition_metadata.csv
     analysis_status.csv
     project_summary.csv              one row per sample
+    *.parquet                        same tables as Parquet (AOC 2.2, `parquet: true`)
   provenance/
     run_manifest.json                AOC version, git commit, config, statistics
     software_versions.json           conda + Python package versions, executable paths
     input_checksums.tsv              SHA-256 of sample sheets, FASTA and label inputs
   sequences/{sequence}/{sequence}.retention.csv
   {sample}/
-    standard/                        same five tables for one sample
+    standard/                        same five tables for one sample (CSV + Parquet)
     report/
       index.html                     self-contained interactive report
       landscape.vl.json              Vega-Lite spec of the selection landscape
 ```
+
+Since AOC 2.2 each table is also written as Parquet with the same columns and
+values, unless `parquet: false`. Each Parquet file stores `aoc_schema_version`
+in its metadata. See `docs/reproducibility.md`.
 
 ## Coordinates
 

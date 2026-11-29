@@ -409,8 +409,58 @@ def build_standard_tables(
     }
 
 
-def standard_table_paths(directory: str | os.PathLike) -> dict[str, str]:
-    return {name: os.path.join(str(directory), f"{name}.csv") for name in TABLES}
+def standard_table_paths(directory: str | os.PathLike, fmt: str = "csv") -> dict[str, str]:
+    """Paths of the five tables in ``directory``; ``fmt`` is ``csv`` or ``parquet``."""
+    if fmt not in ("csv", "parquet"):
+        raise ValueError(f"fmt must be 'csv' or 'parquet', got {fmt!r}")
+    return {name: os.path.join(str(directory), f"{name}.{fmt}") for name in TABLES}
+
+
+def parquet_output_paths(directory: str | os.PathLike) -> dict[str, str]:
+    """Parquet paths keyed ``<table>_parquet``, for Snakemake named outputs."""
+    return {f"{name}_parquet": path for name, path in standard_table_paths(directory, "parquet").items()}
+
+
+def to_arrow(df: pd.DataFrame):
+    """Arrow table for ``df`` with AOC metadata.
+
+    Values are written as they are. An object column whose values cannot form
+    one Arrow type (e.g. numbers mixed with text) is stored as text, with
+    missing values kept as nulls rather than converted to strings.
+    """
+    import pyarrow as pa
+
+    arrays, names = [], []
+    for col in df.columns:
+        values = df[col]
+        try:
+            arr = pa.array(values, from_pandas=True)
+        except (pa.ArrowInvalid, pa.ArrowTypeError):
+            arr = pa.array(values.map(lambda v: None if pd.isna(v) else str(v)), type=pa.string())
+        arrays.append(arr)
+        names.append(str(col))
+    table = pa.Table.from_arrays(arrays, names=names)
+    return table.replace_schema_metadata({"aoc_schema_version": SCHEMA_VERSION})
+
+
+def write_parquet(df: pd.DataFrame, path: str | os.PathLike) -> None:
+    import pyarrow.parquet as pq
+
+    os.makedirs(os.path.dirname(str(path)) or ".", exist_ok=True)
+    pq.write_table(to_arrow(df), str(path))
+
+
+def write_standard_tables(tables: Mapping[str, pd.DataFrame], directory: str | os.PathLike,
+                          parquet: bool = False) -> None:
+    """Write each table as CSV, and also as Parquet when ``parquet`` is true."""
+    from .utils import write_csv
+
+    csv_paths = standard_table_paths(directory)
+    pq_paths = standard_table_paths(directory, "parquet")
+    for name, df in tables.items():
+        write_csv(df, csv_paths.get(name, os.path.join(str(directory), f"{name}.csv")))
+        if parquet:
+            write_parquet(df, pq_paths.get(name, os.path.join(str(directory), f"{name}.parquet")))
 
 
 def read_standard_tables(directory: str | os.PathLike) -> dict[str, pd.DataFrame]:

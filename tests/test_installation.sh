@@ -16,6 +16,8 @@ snakemake \
 for EXPECTED in \
   tests/tmp_output/tiny/tables/tiny.selection_overview.csv \
   tests/tmp_output/tiny/standard/analysis_status.csv \
+  tests/tmp_output/tiny/standard/site_selection.parquet \
+  tests/tmp_output/standard/project_summary.parquet \
   tests/tmp_output/tiny/report/index.html \
   tests/tmp_output/index.html; do
   if [ ! -s "${EXPECTED}" ]; then

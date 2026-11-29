@@ -36,10 +36,25 @@ exact builds for linux-64, osx-64 and osx-arm64. After editing `envs/AOC.yaml`,
 regenerate the lockfile (CI fails if they are out of sync):
 
 ```bash
-conda-lock lock -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml -p linux-64 -p osx-64 -p osx-arm64
+conda-lock lock -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml \
+  --virtual-package-spec envs/virtual-packages.yml -p linux-64 -p osx-64 -p osx-arm64
 ```
 
-The scientific executables (`hyphy`, `tn93`, `fasttree`, `macse`) are pinned to
+`envs/virtual-packages.yml` raises the macOS minimum to 12, which
+pyarrow 26 requires.
+
+Per-rule environments (`envs/rules/*.yaml`, used with `--sdm conda`) repeat
+the same pins; after changing one, regenerate its exact-build pin files:
+
+```bash
+python scripts/pin_rule_envs.py
+```
+
+The container image (`Dockerfile`) is built from the linux-64 lockfile and
+published by `.github/workflows/container.yml` on `v*` tags. See
+`docs/reproducibility.md`.
+
+The scientific executables (`hyphy`, `tn93`, `fasttree`, `macse`, `iqtree`) are pinned to
 validated versions. Upgrading them can change biological results, so treat it
 as a separate change with before/after comparison on the BDNF/ACE2 datasets.
 
@@ -254,7 +269,9 @@ file. RELAX and CFEL then emit skipped JSON placeholders instead of failing.
 For each GARD partition:
 
 1. `fasttree_partition` builds one shared nucleotide tree per sequence partition
-   with FastTree.
+   with FastTree (default), or `iqtree_partition` with IQ-TREE when
+   `tree_builder: iqtree`. The labelling step checks that the tree's tips
+   equal the alignment ids (`aoc.phylo.check_tree_tips`).
 2. `label_tree_TestForeground_partition` labels Test branches per sample when a non-empty
    test list exists.
 3. Selection rules run HyPhy methods:
@@ -329,8 +346,8 @@ The output layout is part of AOC's practical API. Downstream users may rely on:
 - `results/{sample}/visualizations/{sample}.MEME.merged.png`
 - `results/{sample}/summary/executive_summary.html`
 - `results/sequences/{sequence}/gard/segments.json`
-- `results/sequences/{sequence}/trees/part{part}/FastTree.treefile`
-- `results/{sample}/standard/*.csv`, `results/standard/*.csv` (schema in
+- `results/sequences/{sequence}/trees/part{part}/FastTree.treefile` (`IQTREE.treefile` with IQ-TREE)
+- `results/{sample}/standard/*.{csv,parquet}`, `results/standard/*.{csv,parquet}` (schema in
   `docs/output-schema.md`; bump `aoc.standard.SCHEMA_VERSION` on changes)
 - `results/{sample}/report/index.html`, `results/index.html`
 - `results/provenance/*`

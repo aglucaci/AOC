@@ -74,7 +74,8 @@ rule StandardizedTables:
         manifest=_manifest_for_sample,
         jsons=_standard_json_inputs,
     output:
-        **aoc_standard.standard_table_paths(STANDARD_DIR)
+        **aoc_standard.standard_table_paths(STANDARD_DIR),
+        **(aoc_standard.parquet_output_paths(STANDARD_DIR) if WRITE_PARQUET else {}),
     log:
         os.path.join(LOGDIR, "StandardizedTables.{sample}.log")
     run:
@@ -83,8 +84,7 @@ rule StandardizedTables:
                  for part in parts for method in aoc_standard.METHODS}
         tables = aoc_standard.build_standard_tables(
             wildcards.sample, read_json(input.manifest), paths, relative_to=str(OUTROOT))
-        for name, df in tables.items():
-            write_csv(df, output[name])
+        aoc_standard.write_standard_tables(tables, standard_dir(wildcards.sample), parquet=WRITE_PARQUET)
 
 rule RunProvenance:
     input:
@@ -102,6 +102,8 @@ rule RunProvenance:
     run:
         executables = {"hyphy": HYPHY, "hyphy_mpi": HYPHY_MPI, "mpirun": MPIRUN,
                        "fasttree": FASTTREE, "macse": MACSE_LAUNCHER, "tn93": "tn93"}
+        if TREE_BUILDER == "iqtree":
+            executables["iqtree"] = IQTREE
         repo = str(Path(workflow.basedir).parent)
         write_text(output.manifest, json.dumps(
             aoc_provenance.run_manifest(params.config, SAMPLES, repo), indent=2, default=str))
@@ -137,10 +139,12 @@ rule ProjectIndex:
         html=os.path.join(str(OUTROOT), "index.html"),
         summary=os.path.join(str(OUTROOT), "standard", "project_summary.csv"),
         **aoc_standard.standard_table_paths(os.path.join(str(OUTROOT), "standard")),
+        **(aoc_standard.parquet_output_paths(os.path.join(str(OUTROOT), "standard")) if WRITE_PARQUET else {}),
+        **({"summary_parquet": os.path.join(str(OUTROOT), "standard", "project_summary.parquet")} if WRITE_PARQUET else {}),
     log:
         os.path.join(LOGDIR, "ProjectIndex.log")
     run:
         aoc_report.write_project_index(
             {s: standard_dir(s) for s in SAMPLES},
             {s: rules.AOCReport.output.html.format(sample=s) for s in SAMPLES},
-            output.html, os.path.dirname(output.summary))
+            output.html, os.path.dirname(output.summary), parquet=WRITE_PARQUET)

@@ -550,17 +550,16 @@ def write_sample_report(sample: str, standard_dir: str, out_html: str, out_spec:
 
 
 def write_project_index(standard_dirs: Mapping[str, str], report_paths: Mapping[str, str],
-                        out_html: str, out_dir: str, bundle: str | None = None) -> None:
+                        out_html: str, out_dir: str, bundle: str | None = None,
+                        parquet: bool = False) -> None:
     """Concatenate standardized tables across samples and write the index page."""
     from . import atlas
-    from .standard import concat_standard_tables
-    from .utils import write_csv, write_text
+    from .standard import concat_standard_tables, write_standard_tables
+    from .utils import write_text
 
     tables = concat_standard_tables(standard_dirs.values())
-    for name, df in tables.items():
-        write_csv(df, os.path.join(out_dir, f"{name}.csv"))
     summary = project_summary(tables["analysis_status"], tables["gene_selection"])
-    write_csv(summary, os.path.join(out_dir, "project_summary.csv"))
+    write_standard_tables({**tables, "project_summary": summary}, out_dir, parquet=parquet)
     status = tables["analysis_status"]
     heat = atlas.spec(atlas.project_heatmap(status)) if not status.empty else None
     index_dir = os.path.dirname(out_html)

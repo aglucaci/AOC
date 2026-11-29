@@ -20,7 +20,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install "snakemake==9.27.2" "snakemake-executor-plugin-slurm==2.8.0" \
             "pandas==3.1.1" "statsmodels==0.15.0" "biopython==1.88" \
-            "altair==6.3.0" "vl-convert-python==1.9.0.post1" pytest
+            "altair==6.3.0" "vl-convert-python==1.9.0.post1" "pyarrow==26.0.1" pytest
       - name: Unit tests
         run: pytest -q tests
       - name: Snakemake dry run (local profile)
@@ -32,6 +32,27 @@ jobs:
           snakemake -s workflow/Snakefile --profile profiles/slurm -n \
             --config samples_csv=tests/data/tiny_samples.csv outdir=ci_dry_run
 
+  browser:
+    # Opens the generated reports in Chromium: charts render offline, tabs,
+    # sorting and filtering work, no JavaScript errors.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install "pandas==3.1.1" "statsmodels==0.15.0" "biopython==1.88" \
+            "altair==6.3.0" "vl-convert-python==1.9.0.post1" "pyarrow==26.0.1" \
+            "playwright==1.65.2" pytest
+          python -m playwright install --with-deps chromium
+      - name: Browser tests
+        env:
+          AOC_REQUIRE_BROWSER: "1"
+        run: pytest -q tests/test_report_browser.py
+
   lockfile:
     # Fails if envs/AOC.yaml changed without regenerating the lockfile.
     runs-on: ubuntu-latest
@@ -42,6 +63,7 @@ jobs:
           pipx run conda-lock --version
           pipx run conda-lock lock --check-input-hash \
             -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml \
+            --virtual-package-spec envs/virtual-packages.yml \
             -p linux-64 -p osx-64 -p osx-arm64
           git diff --exit-code envs/AOC.conda-lock.yml
 

@@ -17,6 +17,8 @@ rule macse:
         mem_mb=MACSE_MEM_MB,
     log:
         os.path.join(LOGDIR, "macse.{sequence}.log")
+    conda:
+        "../../envs/rules/macse.yaml"
     shell:
         r"""
         mkdir -p {OUTROOT}/sequences/{wildcards.sequence}
@@ -42,6 +44,8 @@ rule cln:
         cln=os.path.join(str(OUTROOT), "sequences", "{sequence}", "{sequence}.codons.cln.fa")
     log:
         os.path.join(LOGDIR, "cln.{sequence}.log")
+    conda:
+        "../../envs/rules/hyphy.yaml"
     shell:
         r"""
         {HYPHY} CLN Universal {input.codons} 'No/No' {output.cln} > {log} 2>&1
@@ -54,6 +58,8 @@ rule strike_ambigs_msa:
         sa=os.path.join(str(OUTROOT), "sequences", "{sequence}", "{sequence}.SA.codons.cln.fa")
     log:
         os.path.join(LOGDIR, "strike_ambigs_msa.{sequence}.log")
+    conda:
+        "../../envs/rules/hyphy.yaml"
     shell:
         r"""
         {HYPHY} {STRIKE_AMBIGS_BF} --alignment {input.cln} --output {output.sa} > {log} 2>&1

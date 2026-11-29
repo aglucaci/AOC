@@ -16,7 +16,24 @@ hyphy: hyphy
 hyphy_mpi: HYPHYMPI
 mpirun: mpirun
 fasttree: FastTree
+iqtree: iqtree3
 macse_launcher: macse
+
+# Per-partition trees (AOC 2.2)
+# `fasttree` (FastTree -nt -gtr) is the validated default. `iqtree` uses
+# IQ-TREE with `iqtree_model`, a fixed `iqtree_seed` and `iqtree_threads`.
+# Changing the tree builder can change selection results; see docs/reproducibility.md.
+tree_builder: fasttree
+iqtree_model: GTR+F+G4
+iqtree_seed: 1
+iqtree_threads: 1
+
+# Standardized outputs (AOC 2.2): also write each standardized table as Parquet
+parquet: true
+
+# Optional container image for --software-deployment-method apptainer.
+# Must be pinned by digest, e.g. docker://ghcr.io/OWNER/aoc@sha256:<digest>.
+# container: null
 
 # Helper scripts / bundled resources
 # Only override these if you have moved files or want to use custom versions.

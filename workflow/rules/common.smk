@@ -18,6 +18,7 @@ from snakemake.utils import validate
 from aoc import gard as aoc_gard
 from aoc import labels as aoc_labels
 from aoc import parsers as aoc_parsers
+from aoc import phylo as aoc_phylo
 from aoc import plots as aoc_plots
 from aoc import preprocessing as aoc_pre
 from aoc import provenance as aoc_provenance
@@ -46,6 +47,17 @@ HYPHY     = config.get("hyphy", "hyphy")
 HYPHY_MPI = config.get("hyphy_mpi", "HYPHYMPI")
 MPIRUN    = config.get("mpirun", "mpirun")
 FASTTREE  = config.get("fasttree", "FastTree")
+IQTREE    = config.get("iqtree", "iqtree3")
+
+# Per-partition tree backend (FastTree is the validated default)
+TREE_BUILDER = config.get("tree_builder", aoc_phylo.DEFAULT_TREE_BUILDER)
+TREE_NAME = aoc_phylo.tree_name(TREE_BUILDER)
+IQTREE_MODEL = config.get("iqtree_model", aoc_phylo.DEFAULT_IQTREE_MODEL)
+IQTREE_SEED = int(config.get("iqtree_seed", aoc_phylo.DEFAULT_IQTREE_SEED))
+IQTREE_THREADS = int(config.get("iqtree_threads", 1))
+
+# Standardized tables are also written as Parquet unless disabled
+WRITE_PARQUET = coerce_bool(config.get("parquet", True))
 
 # Bundled HyPhy batch files / helper scripts
 REMOVE_DUPS_BF   = config.get("remove_dups_bf", "software/remove-duplicates/remove-duplicates.bf")
@@ -125,8 +137,8 @@ def gard_segments_dir(sequence):
     return os.path.join(str(OUTROOT), "sequences", sequence, "gard", "segments")
 
 
-def fasttree_tree_file(sequence, part):
-    return os.path.join(str(OUTROOT), "sequences", sequence, "trees", f"part{part}", "FastTree.treefile")
+def partition_tree_file(sequence, part):
+    return os.path.join(str(OUTROOT), "sequences", sequence, "trees", f"part{part}", f"{TREE_NAME}.treefile")
 
 
 def partition_table(sample, part, method):

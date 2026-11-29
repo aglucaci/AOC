@@ -9,6 +9,16 @@ properties:
   hyphy_mpi: {type: string}
   mpirun: {type: string}
   fasttree: {type: string}
+  iqtree: {type: string}
+  tree_builder: {type: string, enum: [fasttree, iqtree]}
+  iqtree_model: {type: string, minLength: 1}
+  iqtree_seed: {type: integer}
+  iqtree_threads: {type: integer, minimum: 1}
+  parquet: {type: [boolean, string, integer]}
+  container:
+    description: OCI/Apptainer image pinned by digest (…@sha256:<64 hex>)
+    type: ["null", string]
+    pattern: "@sha256:[0-9a-f]{64}$"
   macse_launcher: {type: string}
   remove_dups_bf: {type: string}
   strike_ambigs_bf: {type: string}
