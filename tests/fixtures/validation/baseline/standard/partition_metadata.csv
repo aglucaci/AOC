@@ -1,0 +1,5 @@
+sample_id,sequence_id,partition_id,start_nt,end_nt,length_nt,n_codons,first_alignment_site,last_alignment_site
+BDNF-64,BDNF-64,1,1,369,369,123,1,123
+BDNF-64,BDNF-64,2,370,417,48,16,124,139
+BDNF-64,BDNF-64,3,418,513,96,32,140,171
+BDNF-64,BDNF-64,4,514,1221,708,236,172,407

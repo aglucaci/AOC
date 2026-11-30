@@ -4,6 +4,51 @@ All notable changes to AOC. Scientific defaults (HyPhy 2.5.74, α = 0.10,
 per-partition FEL/MEME FDR) are unchanged throughout unless a release says
 otherwise. `tests/test_regression_tiny.py` has stayed byte-identical since 1.8.
 
+## 2.3.0
+
+### Fixed
+- **Branch labels on fresh runs** (scientific change; needs review).
+  - Before 2.3, a sample with `sequence_labels_csv` used its Test list only if
+    the list already existed when Snakemake planned the run.
+  - On a fresh run with the default `preserve_test_sequences: false`, it never
+    did. Labelled samples then ran with no Test branches, without warning:
+    RELAX and Contrast-FEL were skipped, and FEL, MEME, aBSREL and
+    BUSTED-S-MH tested all branches instead of the Test branches.
+  - Labelled samples now always build and use their Test list. Results for
+    labelled samples from earlier versions should be rerun. Unlabelled
+    samples are unaffected.
+  - The bug dates back to at least 1.8.
+- **Legacy aBSREL table** (`*.AOC.ABSREL_Results.csv`). `Raw P-value`,
+  `Rate classes` and `omega_max` read keys HyPhy 2.5 does not write, so they
+  were always empty or 0. They now read `Uncorrected P-value`,
+  `Rate classes` and `Rate Distributions`, the same values as
+  `branch_selection`.
+  - The parsing logic is shared in `aoc.parsers.absrel`.
+  - Significance calls are unchanged.
+  - The regression fixtures for these two files were regenerated; no other
+    columns changed. The tables are built only on request.
+
+### Added
+- **Selection engine** (`aoc.engines`, `selection_engine: hyphy-2.5`).
+  - All HyPhy selection commands come from one place.
+  - The commands are unchanged; a test pins them to the 2.2 command lines.
+  - It gives a future HyPhy 3 or WALRUS backend a place to plug in.
+- **`hyphy_threads`.** Optional threads per HyPhy job, passed to HyPhy as
+  `CPU=N`. When unset, behaviour is as before.
+- **Cluster runs.** `localrules` for parsing, table and report rules, and
+  Slurm resources for every submitted rule.
+- **Validation gate.**
+  - `aoc compare-hyphy --tolerance T --fail-on-change` separates borderline
+    call flips, within T of α, from real changes, and exits 3 on real ones,
+    or when an analysis newly has no valid result.
+  - A real-data validation baseline (BDNF-64, labelled) and a CI job that
+    reruns it and checks the calls. ACE2-32 is a local-only reference,
+    because its GARD search exceeds GitHub's 6-hour limit. See
+    `docs/validation.md`.
+
+### Changed
+- `VERSION` is now 2.3.0.
+
 ## 2.2.0
 
 Reproducibility and release hygiene. Results with default settings are unchanged.

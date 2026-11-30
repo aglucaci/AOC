@@ -15,6 +15,8 @@ properties:
   iqtree_seed: {type: integer}
   iqtree_threads: {type: integer, minimum: 1}
   parquet: {type: [boolean, string, integer]}
+  selection_engine: {type: string, enum: [hyphy-2.5]}
+  hyphy_threads: {type: [integer, "null"], minimum: 1}
   container:
     description: OCI/Apptainer image pinned by digest (…@sha256:<64 hex>)
     type: ["null", string]

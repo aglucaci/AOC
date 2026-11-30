@@ -1,4 +1,4 @@
-# Reproducible runs, tree backends and Parquet (AOC 2.2)
+# Reproducible runs, engines, resources and validation (AOC 2.2–2.3)
 
 AOC offers three ways to provide its software. All three use the same pinned
 scientific versions: HyPhy 2.5.74, TN93 1.0.15, FastTree 2.2.0, MACSE 2.07,
@@ -132,3 +132,63 @@ GROUP BY ALL ORDER BY significant_sites DESC;
 ```
 
 Set `parquet: false` to write CSV only.
+
+## Selection engine (AOC 2.3)
+
+The workflow gets every HyPhy selection command from `aoc.engines`.
+
+- `selection_engine: hyphy-2.5` is the only engine. Its commands are exactly
+  the ones earlier versions ran (`tests/test_v23.py`).
+- The interface exists so that an experimental backend, such as HyPhy 3 or
+  WALRUS, can be added once released. Before anyone relies on one, it must
+  be validated with `aoc compare-hyphy` (below). It must also write the JSON
+  fields the parsers read, or bring its own parsers.
+- Methods that share this interface are not statistically interchangeable.
+
+## Threads and cluster resources (AOC 2.3)
+
+- **`hyphy_threads`.** Without it, HyPhy uses every core it can see, as in
+  earlier versions. Setting `hyphy_threads: N` makes each HyPhy selection job
+  request N threads and caps HyPhy at them with `CPU=N`. Set it on clusters
+  so jobs do not oversubscribe nodes.
+- **Lightweight rules run locally.** Parsing, tables, plots and reports are
+  `localrules`: under Slurm they run in the Snakemake process instead of as
+  dozens of tiny jobs.
+- **Slurm resources.** `profiles/slurm` sets memory and runtime for every
+  rule that is submitted; a test checks that none is missing. The values are
+  starting points for genes of about 1–2 kb with up to 100 sequences.
+- Slurm submission itself was not exercised in AOC's tests. Only dry runs
+  were, and they show the thread caps.
+
+## Run-to-run variation in HyPhy
+
+HyPhy results are not bit-reproducible.
+
+- Rerunning FEL on the same partition, tree and settings changed p-values by
+  up to 0.02 on the tiny dataset. The largest differences were at sites far
+  from the threshold.
+- Changing the thread count changed them by less than that.
+- GARD is a stochastic search as well, so breakpoints, and with them
+  partition-scoped q-values, can differ between runs.
+
+Any comparison of two runs therefore needs a tolerance:
+
+```bash
+aoc compare-hyphy --a results_ref --b results_new --tolerance 0.02 --fail-on-change
+```
+
+- A gained or lost call is **borderline** when its deciding q (or p) value
+  is within the tolerance of 0.10 in either run.
+- `--fail-on-change` exits with status 3 only for changes beyond the
+  tolerance.
+- Partitions whose spans differ are listed, not compared.
+
+## Upgrading AOC on existing results
+
+Snakemake reruns jobs whose rule text changed, and AOC 2.2 and 2.3 change the
+tree-labelling and HyPhy rules. To keep existing HyPhy results after an
+upgrade:
+
+- To refresh only the tables and reports, use `aoc report`.
+- To continue a run without recomputing finished steps, add
+  `--rerun-triggers mtime`.

@@ -40,6 +40,20 @@ include: "rules/tables.smk"
 include: "rules/summary.smk"
 include: "rules/report.smk"
 
+# Quick bookkeeping, parsing and reporting rules run in the main Snakemake
+# process instead of being submitted as cluster jobs (no effect locally).
+localrules:
+    all,
+    build_header_map_and_test_list,
+    parse_gard,
+    label_tree_TestForeground_partition,
+    run_selection_all_partitions,
+    PlotFEL_partition, PlotMEME_partition,
+    TableABSREL_partition, TableBUSTEDS_MH_partition, TableRELAX_partition, TableCFEL_partition,
+    MergeFELCSVs, MergeMEMECSVs, MergeABSRELCSVs, MergeBUSTEDS_MH_CSVs, MergeRELAXCSVs, MergeCFELCSVs,
+    PlotFELMerge, PlotMEMEMerge, SelectionOverviewTable, executive_summary,
+    SequenceRetention, StandardizedTables, RunProvenance, StructureMap, AOCReport, ProjectIndex,
+
 ruleorder:
     macse >
     cln >

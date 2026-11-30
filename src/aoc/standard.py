@@ -31,6 +31,7 @@ from typing import Any
 
 import pandas as pd
 
+from .parsers.absrel import absrel_omega_max, absrel_raw_p, absrel_rate_classes
 from .parsers.busted_mh import count_busteds_mh_branches
 from .parsers.cfel import _p_column, cfel_table
 from .parsers.common import is_skipped
@@ -238,18 +239,6 @@ def site_rows(method: str, data: dict) -> list[dict]:
     return rows
 
 
-def _omega_max(vals: Mapping) -> float | None:
-    dist = vals.get("Rate Distributions")
-    omegas = []
-    if isinstance(dist, list):
-        for item in dist:
-            if isinstance(item, (list, tuple)) and item:
-                v = to_float(item[0])
-                if v is not None:
-                    omegas.append(v)
-    return max(omegas) if omegas else None
-
-
 def branch_rows(method: str, data: dict) -> list[dict]:
     if method != "ABSREL":
         raise ValueError(f"not a branch-level method: {method}")
@@ -259,14 +248,14 @@ def branch_rows(method: str, data: dict) -> list[dict]:
     for branch, vals in attrs.items():
         if not isinstance(vals, Mapping):
             continue
-        raw = vals.get("Uncorrected P-value", vals.get("P-value"))
+        raw = absrel_raw_p(vals)
         q = to_float(vals.get("Corrected P-value"))
         bset = tested.get(branch) if isinstance(tested, Mapping) else None
         rows.append({
             "branch_id": branch,
             "branch_set": None if bset is None else str(bset).lower(),
-            "rate_classes": vals.get("Rate classes"),
-            "omega_max": _omega_max(vals),
+            "rate_classes": absrel_rate_classes(vals),
+            "omega_max": absrel_omega_max(vals),
             "p_value": to_float(raw),
             "q_value": q,
             "significant": _significant(q),

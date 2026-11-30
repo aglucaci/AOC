@@ -273,6 +273,12 @@ representatives.
 The default is `preserve_test_sequences: false`, which allows duplicate removal
 and TN93 clustering to discard labeled Test sequences.
 
+> **Fixed in AOC 2.3.** In earlier versions, a fresh run with
+> `preserve_test_sequences: false` silently ignored `sequence_labels_csv`:
+> no branches were labelled Test, RELAX and Contrast-FEL were skipped, and the
+> other methods tested all branches. Rerun labelled samples analysed with
+> earlier versions.
+
 ---
 
 ## Running the Pipeline
@@ -327,7 +333,10 @@ bash run_AOC.sh --samples samples.csv --profile profiles/slurm
 ```
 
 Edit `profiles/slurm/config.v8+.yaml` to set your partition/account and
-per-rule memory and runtime.
+per-rule memory and runtime. Every submitted rule has a starting value there;
+parsing, table and report rules run locally in the Snakemake process. Set
+`hyphy_threads: N` (config) so each HyPhy job requests N threads and HyPhy is
+capped at them (`CPU=N`); without it HyPhy uses every core it sees.
 
 **Single allocation (legacy).** Run the whole workflow inside one Slurm job:
 
@@ -593,12 +602,17 @@ Compare result sets or build a cross-gene atlas (AOC 2.1):
 
 ```bash
 aoc compare-hyphy --a results_A --b results_B --out hyphy_comparison   # e.g. two HyPhy versions
+aoc compare-hyphy --a results_A --b results_B --tolerance 0.02 --fail-on-change  # exit 3 on real changes
 aoc cohort --results results_set1 results_set2 --out cohort            # comparative atlas
 ```
 
 Since AOC 2.2 the standardized tables are also written as Parquet
 (`results/standard/*.parquet`) for fast querying across many runs; set
 `parquet: false` to skip them.
+
+HyPhy is not bit-reproducible, so compare runs with a tolerance: calls that flip
+within the tolerance of α = 0.10 are reported as borderline (AOC 2.3; see
+`docs/reproducibility.md` and `docs/validation.md`).
 
 ---
 
@@ -691,13 +705,17 @@ Columns include:
 | Column | Meaning |
 |------|------|
 | Branch | Branch name in the phylogenetic tree |
+| Raw P-value | Uncorrected likelihood-ratio test p-value |
 | Corrected P-value | Multiple-testing corrected significance |
+| Rate classes | Number of ω rate classes inferred for the branch |
 | omega_max | Maximum estimated dN/dS rate |
 | significant_branch_0.10 | Indicator for branches under selection |
 
 Interpretation:
 
 - Branches with **Corrected P-value ≤ 0.10** show evidence of episodic adaptive evolution.
+- Before AOC 2.3, `Raw P-value`, `Rate classes` and `omega_max` in this table
+  were always empty or 0; `branch_selection.csv` was always correct.
 
 ### BUSTED-S-MH Results
 

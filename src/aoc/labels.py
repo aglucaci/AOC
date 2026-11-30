@@ -38,6 +38,18 @@ def make_unique(names) -> list[str]:
     return out
 
 
+def test_list_input(sample: str, labelled_samples, test_list: str, empty_list: str) -> str:
+    """The Test-list file a labelling or branch-set rule depends on.
+
+    A sample with a labels CSV always depends on its real Test list, so
+    Snakemake builds it. Before AOC 2.3 the real list was used only if it
+    already existed when the DAG was planned, which on a fresh run (with
+    ``preserve_test_sequences: false``) meant never: labelled samples silently
+    ran with no Test branches.
+    """
+    return test_list if sample in set(labelled_samples) else empty_list
+
+
 def build_header_map_and_test_list(labels_csv: str, sample: str, map_csv: str,
                                    test_txt: str, log_path: str,
                                    require_test_sequences=False) -> list[str]:

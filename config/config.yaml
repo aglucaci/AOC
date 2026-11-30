@@ -28,6 +28,14 @@ iqtree_model: GTR+F+G4
 iqtree_seed: 1
 iqtree_threads: 1
 
+# Selection engine (AOC 2.3). `hyphy-2.5` is the only engine.
+selection_engine: hyphy-2.5
+# Threads per HyPhy selection job. Unset: HyPhy chooses (it uses all cores),
+# as in earlier versions. Set it on clusters so each job uses exactly its
+# allocation (passed as CPU=N); HyPhy results vary slightly between runs
+# whether or not this is set (see docs/reproducibility.md).
+# hyphy_threads: 4
+
 # Standardized outputs (AOC 2.2): also write each standardized table as Parquet
 parquet: true
 

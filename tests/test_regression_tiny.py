@@ -5,6 +5,10 @@ Fixtures in tests/fixtures/tiny were produced by AOC 1.8 (pre-refactor):
 and ``expected/*.csv`` are the tables the legacy Snakefile wrote from them.
 These tests must keep passing byte-for-byte; if a scientific change makes
 them fail, regenerate the expected files deliberately and document why.
+
+Regenerated in AOC 2.3: ``tiny.part{2,3}.AOC.ABSREL_Results.csv`` now carry the
+HyPhy 2.5 uncorrected p-value, rate-class count and omega_max (previously empty
+or 0 because of a key mismatch). All other columns are unchanged.
 """
 
 import shutil

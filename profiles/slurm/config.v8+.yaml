@@ -21,10 +21,19 @@ default-resources:
   mem_mb: 4000
   runtime: 240   # minutes
 
+# Light parsing/reporting rules are `localrules` in the Snakefile and run in
+# the Snakemake process; everything below is submitted as a Slurm job.
+# Runtimes are minutes. Starting points for genes of ~1-2 kb and <=100
+# sequences; raise them for larger alignments. `retries: 1` resubmits a job
+# once (e.g. after a timeout).
 set-resources:
   # MACSE sets mem_mb itself from config (macse_mem_mb / Slurm detection).
   macse:
     runtime: 1440
+  cln: {mem_mb: 2000, runtime: 60}
+  strike_ambigs_msa: {mem_mb: 2000, runtime: 60}
+  remove_duplicates_msa: {mem_mb: 2000, runtime: 60}
+  tn93_cluster: {mem_mb: 4000, runtime: 120}
   # GARD runs under MPI: one rank per Slurm task, `mpirun -np {threads}`.
   # Keep `tasks` equal to `gard_processors` in config/config.yaml.
   recombination:
@@ -32,9 +41,17 @@ set-resources:
     cpus_per_task: 1
     mem_mb: 16000
     runtime: 2880
-  MEME_partition:
-    runtime: 1440
-  RELAX_partition:
-    runtime: 1440
-  BUSTEDS_MH_partition:
-    runtime: 1440
+  fasttree_partition: {mem_mb: 2000, runtime: 60}
+  iqtree_partition: {mem_mb: 4000, runtime: 240}
+  FEL_partition: {mem_mb: 4000, runtime: 720}
+  MEME_partition: {mem_mb: 8000, runtime: 1440}
+  ABSREL_partition: {mem_mb: 8000, runtime: 1440}
+  BUSTEDS_MH_partition: {mem_mb: 8000, runtime: 1440}
+  RELAX_partition: {mem_mb: 8000, runtime: 1440}
+  CFEL_partition: {mem_mb: 4000, runtime: 720}
+
+# HyPhy jobs request `hyphy_threads` CPUs and are capped to them (CPU=N).
+# Without it HyPhy uses every core it can see, which oversubscribes shared
+# nodes. Set it here or with --config hyphy_threads=4:
+# config:
+#   - hyphy_threads=4

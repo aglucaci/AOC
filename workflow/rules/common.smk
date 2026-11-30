@@ -15,6 +15,7 @@ if _SRC not in sys.path:
 import pandas as pd
 from snakemake.utils import validate
 
+from aoc import engines as aoc_engines
 from aoc import gard as aoc_gard
 from aoc import labels as aoc_labels
 from aoc import parsers as aoc_parsers
@@ -55,6 +56,12 @@ TREE_NAME = aoc_phylo.tree_name(TREE_BUILDER)
 IQTREE_MODEL = config.get("iqtree_model", aoc_phylo.DEFAULT_IQTREE_MODEL)
 IQTREE_SEED = int(config.get("iqtree_seed", aoc_phylo.DEFAULT_IQTREE_SEED))
 IQTREE_THREADS = int(config.get("iqtree_threads", 1))
+
+# Selection engine (HyPhy 2.5 is the only one) and optional HyPhy thread cap.
+# hyphy_threads unset: HyPhy picks its own thread count, as before.
+ENGINE = aoc_engines.get_engine(config.get("selection_engine", aoc_engines.DEFAULT_ENGINE), executable=HYPHY)
+HYPHY_THREADS = config.get("hyphy_threads")
+HYPHY_THREADS = int(HYPHY_THREADS) if HYPHY_THREADS not in (None, "", "null") else None
 
 # Standardized tables are also written as Parquet unless disabled
 WRITE_PARQUET = coerce_bool(config.get("parquet", True))
@@ -163,18 +170,28 @@ def _ensure_empty_test_list(sample):
 
 
 def _test_list_for_sample(wc):
-    p = test_list_file(wc.sample)
-    if os.path.exists(p):
-        return p
-    return _ensure_empty_test_list(wc.sample)
+    """Labelled samples depend on (and so build) their Test list; others get an empty one."""
+    empty = "" if wc.sample in SAMPLES_WITH_LABELS else _ensure_empty_test_list(wc.sample)
+    return aoc_labels.test_list_input(wc.sample, SAMPLES_WITH_LABELS, test_list_file(wc.sample), empty)
 
 
 def _has_test_list(path):
     return os.path.exists(path) and os.path.getsize(path) > 0
 
 
-def _branch_arg(sample):
-    return "--branches Test" if _has_test_list(test_list_file(sample)) else ""
+def _tested_branches(sample):
+    """Branch label passed to FEL/MEME/aBSREL/BUSTED-S-MH, or None for all branches."""
+    return "Test" if _has_test_list(test_list_file(sample)) else None
+
+
+def selection_command(method):
+    """Snakemake params function: the engine's shell command for ``method``."""
+    def command(wildcards, input, output, threads):
+        return aoc_engines.shell_command(
+            ENGINE, method, input.aln, input.tree, output.json,
+            branches=_tested_branches(wildcards.sample),
+            threads=threads if HYPHY_THREADS else None)
+    return command
 
 
 def _preserve_test_list_input(wc):

@@ -15,6 +15,7 @@ selection in protein-coding genes, built on Snakemake and HyPhy.
   `preprocessing`, `parsers/` (one module per HyPhy method), `tables`,
   `stats`, `plots`, `standard` (standardized tables + analysis status, CSV/Parquet), `qc`,
   `provenance`, `atlas` (interactive charts), `phylo` (tree backends, tip checks),
+  `engines` (HyPhy command lines; the only place selection commands are built),
   `structure`, `compare`,
   `cohort`, `report`, `cli`.
 - `docs/output-schema.md` — standardized output contract and coordinates.
@@ -36,7 +37,7 @@ aoc validate --samples tests/data/tiny_samples.csv
 aoc run --samples tests/data/tiny_samples.csv --outdir /tmp/aoc -n   # dry run
 aoc doctor                                  # executables + bundled files
 aoc report --samples S --outdir R          # rebuild reports, no HyPhy rerun
-aoc compare-hyphy --a A --b B               # diff two result sets
+aoc compare-hyphy --a A --b B [--tolerance 0.02 --fail-on-change]  # diff two result sets
 aoc cohort --results R1 R2                  # cross-gene atlas
 bash tests/test_installation.sh             # full tiny run (~5-15 min, needs HyPhy)
 ```
@@ -57,6 +58,10 @@ bash tests/test_installation.sh             # full tiny run (~5-15 min, needs Hy
   `aoc.phylo.check_tree_tips` (tip names == alignment ids).
 - Rule environments in `envs/rules/` must use the same pins as `envs/AOC.yaml`;
   regenerate pin files with `scripts/pin_rule_envs.py`.
+- HyPhy is not bit-reproducible between runs: compare runs with a tolerance,
+  never byte-for-byte (`docs/reproducibility.md`).
+- New selection backends go in `aoc.engines` and need `aoc compare-hyphy`
+  validation; HyPhy 2.5 command lines are pinned by `tests/test_v23.py`.
 - Add a HyPhy version to `aoc.standard.TESTED_HYPHY_RUNTIMES` only after an
   `aoc compare-hyphy` validation against 2.5.74, documented in the PR.
 - Structure mapping must never shift coordinates silently: keep the

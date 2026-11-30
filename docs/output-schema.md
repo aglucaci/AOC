@@ -251,15 +251,33 @@ It writes:
 Rates use only analyses with valid output. Failed, invalid and partial
 analyses are counted in `problem_analyses` and are never treated as zero.
 
-## Known legacy discrepancy (not changed)
+## Legacy aBSREL columns (fixed in AOC 2.3)
 
-The legacy aBSREL table (`*.AOC.ABSREL_Results.csv`) has two columns that read
-keys HyPhy 2.5 does not write:
+Up to AOC 2.2, three columns of the legacy aBSREL table
+(`*.AOC.ABSREL_Results.csv`) read keys that HyPhy 2.5 does not write:
 
-- `Raw P-value` is always empty. It reads `P-value`; HyPhy writes `Uncorrected P-value`.
-- `Rate classes` is always 0. It counts `omega*` keys; HyPhy writes `Rate classes` and `Rate Distributions`.
+- `Raw P-value` was always empty (it read `P-value`).
+- `Rate classes` was always 0 (it counted `omega*` keys).
+- `omega_max` was always empty.
 
-`branch_selection` reads the correct keys. Significance calls are unaffected
-because both tables use `Corrected P-value`. The legacy columns are left as they
-are so `tests/test_regression_tiny.py` stays byte-identical. Fixing them is a
-scientific change and needs review.
+Since 2.3 they read `Uncorrected P-value`, `Rate classes` and
+`Rate Distributions`. These are the same values as in `branch_selection`;
+both tables use `aoc.parsers.absrel`.
+
+- The older keys are still used as fallbacks.
+- Significance calls are unchanged, because they were, and still are, based
+  on `Corrected P-value`.
+- `omega_max` can be 1e10. That is HyPhy's upper bound for ω, reported for
+  branches with essentially no synonymous change.
+
+The legacy aBSREL tables are not part of the default targets. They are built
+only when requested, for example:
+
+```bash
+snakemake -s workflow/Snakefile results/{sample}/tables/{sample}.AOC.merged_ABSREL_Results.csv \
+  --forcerun TableABSREL_partition MergeABSRELCSVs \
+  --cores 4 --rerun-triggers mtime --config samples_csv=samples.csv outdir=results
+```
+
+`--forcerun` also refreshes tables written by earlier versions. `--rerun-triggers mtime`
+keeps the existing HyPhy JSON files from being recomputed.

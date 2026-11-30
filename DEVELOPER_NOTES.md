@@ -107,6 +107,13 @@ Use `tests/data/tiny_samples.csv` and `tests/data/tiny.fasta` for quick workflow
 checks. Larger biological examples belong under `data/` only when they are
 small enough to be practical for repository users.
 
+`tests/test_v23.py` pins the HyPhy command lines built by `aoc.engines`
+to the ones AOC 2.2 ran. The real-data validation workflow
+(`.github/workflows/validation.yml`, manual, monthly, or PRs labelled
+`validation`) reruns the baseline samples and compares them with
+`aoc compare-hyphy --tolerance 0.02 --fail-on-change`; see
+`docs/validation.md`.
+
 When changing the workflow, validate at least one labeled and one unlabeled
 sample if the change touches branch labels, RELAX, CFEL, tree labeling, or
 selection-method command arguments.
@@ -282,6 +289,10 @@ For each GARD partition:
    - `RELAX_partition`
    - `CFEL_partition`
 
+Every HyPhy command line comes from `aoc.engines` (`selection_command` in
+`common.smk`); rules never assemble HyPhy arguments themselves. With
+`hyphy_threads` set, each job declares that many threads and passes `CPU=N`.
+
 FEL, MEME, aBSREL, and BUSTED-S-MH can run without labels. RELAX and CFEL
 require branch labels and are skipped with explicit placeholder JSON when no
 Test list exists.
@@ -329,7 +340,9 @@ results/{sample}/summary/executive_summary.html
 (`--allowed-rules`, `--forcerun`, `--rerun-triggers mtime`). Reports can
 therefore be refreshed with a newer AOC without re-running HyPhy.
 
-To validate a new HyPhy, run both versions and use `aoc compare-hyphy`. Then
+To validate a new HyPhy, run both versions and use
+`aoc compare-hyphy --tolerance 0.02`, alongside two runs of the same version
+to show the run-to-run noise. Then
 add the version to `aoc.standard.TESTED_HYPHY_RUNTIMES` and document the
 differences in the PR. The Mol* version used by `structure.html` is
 `aoc.report.MOLSTAR_VERSION`.
@@ -373,9 +386,12 @@ behavior in Python unless the goal is to parse, validate, or summarize outputs.
 
 To add a new selection method:
 
-1. Add a per-partition rule in `workflow/rules/selection.smk` that consumes
-   `_partition_fasta` and the labeled tree, and add the method to
-   `SELECTION_METHODS`.
+1. Add the method's command line to the engine in `src/aoc/engines.py`
+   (and to `SELECTION_METHODS` there), then add a per-partition rule in
+   `workflow/rules/selection.smk` that consumes `_partition_fasta` and the
+   labeled tree and uses `params: cmd=selection_command("X")`. Give the rule
+   Slurm resources in `profiles/slurm/config.v8+.yaml`, or add it to
+   `localrules` if it is lightweight.
 2. Add a parser module under `src/aoc/parsers/` (JSON dict -> DataFrame) and
    export it from `src/aoc/parsers/__init__.py`.
 3. Add a table rule in `workflow/rules/tables.smk` that calls the parser.

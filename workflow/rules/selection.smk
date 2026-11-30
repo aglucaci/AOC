@@ -71,7 +71,8 @@ rule FEL_partition:
     output:
         json=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", "FEL.json")
     params:
-        branch_arg=lambda wc: _branch_arg(wc.sample)
+        cmd=selection_command("FEL")
+    threads: HYPHY_THREADS or 1
     log:
         os.path.join(LOGDIR, "FEL_partition.{sample}.part{part}.log")
     conda:
@@ -79,7 +80,7 @@ rule FEL_partition:
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}
-        {HYPHY} FEL --alignment {input.aln} --tree {input.tree} --output {output.json} --ci Yes {params.branch_arg} > {log} 2>&1
+        {params.cmd} > {log} 2>&1
         """
 
 rule MEME_partition:
@@ -89,7 +90,8 @@ rule MEME_partition:
     output:
         json=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", "MEME.json")
     params:
-        branch_arg=lambda wc: _branch_arg(wc.sample)
+        cmd=selection_command("MEME")
+    threads: HYPHY_THREADS or 1
     log:
         os.path.join(LOGDIR, "MEME_partition.{sample}.part{part}.log")
     conda:
@@ -97,7 +99,7 @@ rule MEME_partition:
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}
-        {HYPHY} MEME --alignment {input.aln} --tree {input.tree} --output {output.json} {params.branch_arg} ENV='TOLERATE_NUMERICAL_ERRORS=1;' > {log} 2>&1
+        {params.cmd} > {log} 2>&1
         """
 
 rule ABSREL_partition:
@@ -107,7 +109,8 @@ rule ABSREL_partition:
     output:
         json=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", "ABSREL.json")
     params:
-        branch_arg=lambda wc: _branch_arg(wc.sample)
+        cmd=selection_command("ABSREL")
+    threads: HYPHY_THREADS or 1
     log:
         os.path.join(LOGDIR, "ABSREL_partition.{sample}.part{part}.log")
     conda:
@@ -115,7 +118,7 @@ rule ABSREL_partition:
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}
-        {HYPHY} ABSREL --alignment {input.aln} --tree {input.tree} --output {output.json} {params.branch_arg} > {log} 2>&1
+        {params.cmd} > {log} 2>&1
         """
 
 rule BUSTEDS_MH_partition:
@@ -125,7 +128,8 @@ rule BUSTEDS_MH_partition:
     output:
         json=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", "BUSTEDS-MH.json")
     params:
-        branch_arg=lambda wc: _branch_arg(wc.sample)
+        cmd=selection_command("BUSTEDS-MH")
+    threads: HYPHY_THREADS or 1
     log:
         os.path.join(LOGDIR, "BUSTEDS_MH_partition.{sample}.part{part}.log")
     conda:
@@ -133,19 +137,12 @@ rule BUSTEDS_MH_partition:
     shell:
         r"""
         mkdir -p {OUTROOT}/{wildcards.sample}/selection/part{wildcards.part}
-        {HYPHY} BUSTED \
-          --alignment {input.aln} \
-          --tree {input.tree} \
-          --output {output.json} \
-          --srv Yes \
-          --multiple-hits Double+Triple \
-          {params.branch_arg} \
-          > {log} 2>&1
+        {params.cmd} > {log} 2>&1
         """
 
 
 def _write_skip_or_run(input, output, log, command):
-    """Run a branch-set method, or write an AOC 'skipped' JSON without a Test list."""
+    """Run the engine's command for a branch-set method, or write an AOC 'skipped' JSON without a Test list."""
     os.makedirs(os.path.dirname(output.json), exist_ok=True)
     logp = log_file(log)
     with open(logp, "a") as L:
@@ -168,12 +165,13 @@ rule RELAX_partition:
         test_list=_test_list_for_sample
     output:
         json=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", "RELAX.json")
+    params:
+        cmd=selection_command("RELAX")
+    threads: HYPHY_THREADS or 1
     log:
         os.path.join(LOGDIR, "RELAX_partition.{sample}.part{part}.log")
     run:
-        _write_skip_or_run(input, output, log,
-            f"{HYPHY} RELAX --alignment {input.aln} --tree {input.tree} "
-            f"--output {output.json} --test Test --reference Background")
+        _write_skip_or_run(input, output, log, params.cmd)
 
 rule CFEL_partition:
     input:
@@ -182,18 +180,19 @@ rule CFEL_partition:
         test_list=_test_list_for_sample
     output:
         json=os.path.join(str(OUTROOT), "{sample}", "selection", "part{part}", "CFEL.json")
+    params:
+        cmd=selection_command("CFEL")
+    threads: HYPHY_THREADS or 1
     log:
         os.path.join(LOGDIR, "CFEL_partition.{sample}.part{part}.log")
     run:
-        _write_skip_or_run(input, output, log,
-            f"{HYPHY} contrast-fel --alignment {input.aln} --tree {input.tree} "
-            f"--output {output.json} --branch-set Test")
+        _write_skip_or_run(input, output, log, params.cmd)
 
 ###############################################################################
 # Aggregate per-sample: ALL_PARTITIONS.done
 ###############################################################################
 
-SELECTION_METHODS = ["FEL", "MEME", "ABSREL", "BUSTEDS-MH", "RELAX", "CFEL"]
+SELECTION_METHODS = list(aoc_engines.SELECTION_METHODS)
 
 
 def _all_partition_jsons_for_sample(wc):

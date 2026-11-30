@@ -8,7 +8,7 @@
     aoc report   --samples samples.csv [--outdir results] [--cores N] [--dry-run]
                  (rebuild standardized tables + HTML reports from existing
                   results; never re-runs alignment, GARD or HyPhy)
-    aoc compare-hyphy --a results_A --b results_B [--out hyphy_comparison]
+    aoc compare-hyphy --a results_A --b results_B [--out hyphy_comparison] [--tolerance 0.02 --fail-on-change]
     aoc cohort   --results results1 [results2 ...] [--out cohort]
 
 ``run_AOC.sh`` remains supported; this is a thin, testable alternative.
@@ -147,16 +147,26 @@ def _require_standard(dirs) -> list[str]:
 
 
 def cmd_compare_hyphy(args) -> int:
-    from .compare import write_comparison
+    from .compare import new_failures, write_comparison
 
     if _require_standard([args.a, args.b]):
         return 1
-    res = write_comparison(args.a, args.b, args.out)
+    res = write_comparison(args.a, args.b, args.out, tolerance=args.tolerance)
     s = res["summary"]
     gained = int(pd_sum(s, "gained"))
     lost = int(pd_sum(s, "lost"))
-    print(f"compare-hyphy: {gained} call(s) gained, {lost} lost, "
+    borderline = int(pd_sum(s, "borderline"))
+    changed = int(pd_sum(s, "changed"))
+    print(f"compare-hyphy: {gained} call(s) gained, {lost} lost "
+          f"({borderline} within ±{args.tolerance:g} of the threshold, {changed} beyond), "
           f"{int((~res['partitions']['same_span']).sum())} partition(s) differ -> {args.out}/index.html")
+    failures = new_failures(res["status"])
+    for r in failures.itertuples():
+        print(f"  {r.sample_id} {r.method} partition {r.partition_id}: {r.status_a} -> {r.status_b}", file=sys.stderr)
+    if args.fail_on_change and (changed or len(failures)):
+        print(f"compare-hyphy: FAIL: {changed} call(s) changed beyond the tolerance, "
+              f"{len(failures)} analysis(es) newly without a valid result", file=sys.stderr)
+        return 3
     return 0
 
 
@@ -221,6 +231,10 @@ def main(argv=None) -> int:
     p.add_argument("--a", required=True, help="reference results directory (validated HyPhy)")
     p.add_argument("--b", required=True, help="candidate results directory")
     p.add_argument("--out", default="hyphy_comparison")
+    p.add_argument("--tolerance", type=float, default=0.0,
+                   help="treat call changes whose q (or p) is within this distance of 0.10 as borderline")
+    p.add_argument("--fail-on-change", action="store_true",
+                   help="exit 3 if any call changed beyond the tolerance (for validation runs)")
 
     p = sub.add_parser("cohort", help="comparative atlas across one or more results directories")
     p.add_argument("--results", nargs="+", required=True)
