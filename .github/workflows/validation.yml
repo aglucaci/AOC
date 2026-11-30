@@ -1,0 +1,52 @@
+name: Validation
+
+# Real-data validation: runs BDNF-64 (labelled, so all six methods run) end to
+# end with the locked environment and compares the calls with the committed
+# baseline (tests/fixtures/validation/baseline). Expensive, so it runs on
+# demand, monthly, and on pull requests labelled `validation`. ACE2-32 is a
+# local-only reference: its GARD search alone exceeds GitHub's 6-hour job
+# limit. See docs/validation.md.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 1 * *"
+  pull_request:
+    types: [labeled, synchronize]
+
+jobs:
+  validate:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'validation')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+      - name: Create locked environment
+        run: |
+          conda install -y -n base -c conda-forge conda-lock
+          conda-lock install --name AOC envs/AOC.conda-lock.yml
+          conda activate AOC
+          pip install --no-deps -e .
+      - name: Run validation dataset
+        run: |
+          conda activate AOC
+          aoc run --samples tests/fixtures/validation/samples.csv --outdir validation_results \
+            --cores "$(nproc)"
+      - name: Compare with baseline
+        run: |
+          conda activate AOC
+          aoc compare-hyphy --a tests/fixtures/validation/baseline --b validation_results \
+            --out validation_comparison --tolerance 0.02 --fail-on-change
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-comparison
+          path: |
+            validation_comparison
+            validation_results/standard
+            validation_results/provenance

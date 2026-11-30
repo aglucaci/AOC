@@ -55,13 +55,19 @@ While individual HyPhy analyses can be run through DataMonkey or the HyPhy comma
 ```
 AOC/
 ├── workflow/
-│   ├── Snakefile
+│   ├── Snakefile          # entry point
+│   └── rules/             # rules by stage
+├── src/aoc/               # Python package: parsers, GARD, plots, CLI
 ├── config/
-│   └── config.yaml
+│   ├── config.yaml
+│   └── schemas/           # config + samples.csv validation
+├── profiles/              # local and Slurm execution profiles
 ├── scripts/
 ├── tests/
 ├── envs/
-│   └── AOC.yaml
+│   ├── AOC.yaml
+│   └── AOC.conda-lock.yml
+├── AGENTS.md              # instructions for coding agents
 ├── install.sh
 ├── run_AOC.sh
 ├── submit_AOC.slurm
@@ -94,6 +100,22 @@ cd AOC
 ```
 bash install.sh AOC envs/AOC.yaml
 ```
+
+### Optional: Exact, locked environment
+
+`envs/AOC.conda-lock.yml` records the exact package builds AOC is tested with
+(linux-64, osx-64, osx-arm64):
+
+```bash
+conda-lock install --name AOC envs/AOC.conda-lock.yml
+```
+
+AOC 2.2 can also run each tool in its own pinned environment
+(`-- --sdm conda`) or in a container image referenced by digest
+(`container:` + `-- --sdm apptainer`). See
+[docs/reproducibility.md](docs/reproducibility.md), which also covers the
+optional IQ-TREE tree backend (`tree_builder: iqtree`; FastTree remains the
+validated default).
 
 ### Optional: Force a frontend
 
@@ -137,6 +159,21 @@ sample,codon_fasta,sequence_labels_csv
 BDNF-8,data/BDNF/BDNF-8.fasta,data/BDNF/BDNF-8.sequence_labels.csv
 tiny-no-labels,tests/data/tiny.fasta,
 ```
+
+Optional columns (AOC 2.1) map results onto a reference sequence and a 3D
+structure:
+
+- `reference_sequence`: an id or accession from the input FASTA, e.g. `NM_001709.5`.
+- `structure_pdb`: a PDB or mmCIF file.
+- `structure_chain`: the chain to use.
+
+```
+sample,codon_fasta,reference_sequence,structure_pdb,structure_chain
+BDNF-8,data/BDNF/BDNF-8.fasta,NM_001709.5,structures/bdnf.pdb,A
+```
+
+See [docs/output-schema.md](docs/output-schema.md) for the outputs and the
+coordinate conventions.
 
 Each row corresponds to one foreground/background analysis. If
 `sequence_labels_csv` is omitted or blank, AOC runs methods that do not require
@@ -236,6 +273,12 @@ representatives.
 The default is `preserve_test_sequences: false`, which allows duplicate removal
 and TN93 clustering to discard labeled Test sequences.
 
+> **Fixed in AOC 2.3.** In earlier versions, a fresh run with
+> `preserve_test_sequences: false` silently ignored `sequence_labels_csv`:
+> no branches were labelled Test, RELAX and Contrast-FEL were skipped, and the
+> other methods tested all branches. Rerun labelled samples analysed with
+> earlier versions.
+
 ---
 
 ## Running the Pipeline
@@ -279,7 +322,23 @@ bash tests/test_installation.sh
 
 ---
 
-## HPC Execution (SLURM Example)
+## HPC Execution (Slurm)
+
+**Recommended: native Slurm executor.** Run from a login node inside the AOC
+environment; Snakemake submits each rule as its own Slurm job, so selection
+analyses for different partitions run in parallel across nodes:
+
+```bash
+bash run_AOC.sh --samples samples.csv --profile profiles/slurm
+```
+
+Edit `profiles/slurm/config.v8+.yaml` to set your partition/account and
+per-rule memory and runtime. Every submitted rule has a starting value there;
+parsing, table and report rules run locally in the Snakemake process. Set
+`hyphy_threads: N` (config) so each HyPhy job requests N threads and HyPhy is
+capped at them (`CPU=N`); without it HyPhy uses every core it sees.
+
+**Single allocation (legacy).** Run the whole workflow inside one Slurm job:
 
 ```bash
 sbatch submit_AOC.slurm
@@ -502,7 +561,58 @@ results/
     visualizations/
       FEL.merged.png
       MEME.merged.png
+    standard/                  # AOC 2.0 standardized tables (see docs/output-schema.md)
+    report/index.html          # interactive, self-contained sample report
+  standard/                    # standardized tables for all samples
+  provenance/                  # run manifest, software versions, input checksums
+  index.html                   # project index linking every sample report
 ```
+
+### Interactive report and standardized tables (AOC 2.0)
+
+Open `results/index.html` in a browser. Each sample's report
+(`results/{sample}/report/index.html`) works offline and contains:
+
+- An integrated **selection landscape**: FEL, MEME and Contrast-FEL evidence on
+  alignment codons, with GARD partitions. Drag to zoom; click a codon to mark it.
+- aBSREL branches, gene-wide tests, recombination, sequence retention QC, and
+  the status of every analysis.
+
+Failed, unreadable or partial analyses are flagged explicitly and are never
+shown as "no selection".
+
+`results/{sample}/standard/` holds tidy, method-independent tables:
+
+- `site_selection`, `branch_selection`, `gene_selection`
+- `partition_metadata`
+- `analysis_status`
+
+Each table records partition and alignment codon coordinates, p- and q-values,
+the multiple-testing scope and an explicit status. The schema is in
+[docs/output-schema.md](docs/output-schema.md).
+
+To rebuild the reports for an existing results directory without re-running
+HyPhy:
+
+```bash
+aoc report --samples samples.csv --outdir results
+```
+
+Compare result sets or build a cross-gene atlas (AOC 2.1):
+
+```bash
+aoc compare-hyphy --a results_A --b results_B --out hyphy_comparison   # e.g. two HyPhy versions
+aoc compare-hyphy --a results_A --b results_B --tolerance 0.02 --fail-on-change  # exit 3 on real changes
+aoc cohort --results results_set1 results_set2 --out cohort            # comparative atlas
+```
+
+Since AOC 2.2 the standardized tables are also written as Parquet
+(`results/standard/*.parquet`) for fast querying across many runs; set
+`parquet: false` to skip them.
+
+HyPhy is not bit-reproducible, so compare runs with a tolerance: calls that flip
+within the tolerance of α = 0.10 are reported as borderline (AOC 2.3; see
+`docs/reproducibility.md` and `docs/validation.md`).
 
 ---
 
@@ -595,13 +705,17 @@ Columns include:
 | Column | Meaning |
 |------|------|
 | Branch | Branch name in the phylogenetic tree |
+| Raw P-value | Uncorrected likelihood-ratio test p-value |
 | Corrected P-value | Multiple-testing corrected significance |
+| Rate classes | Number of ω rate classes inferred for the branch |
 | omega_max | Maximum estimated dN/dS rate |
 | significant_branch_0.10 | Indicator for branches under selection |
 
 Interpretation:
 
 - Branches with **Corrected P-value ≤ 0.10** show evidence of episodic adaptive evolution.
+- Before AOC 2.3, `Raw P-value`, `Rate classes` and `omega_max` in this table
+  were always empty or 0; `branch_selection.csv` was always correct.
 
 ### BUSTED-S-MH Results
 
@@ -744,6 +858,10 @@ A typical workflow for interpreting AOC results is:
 ---
 
 ## Additional Documentation
+
+- [docs/output-schema.md](docs/output-schema.md): standardized outputs, coordinates, reports
+- [docs/reproducibility.md](docs/reproducibility.md): rule environments, container, tree backend, Parquet
+- [CHANGELOG.md](CHANGELOG.md): changes per release
 
 Detailed explanations of each method and its statistical output are available in the HyPhy documentation:
 
