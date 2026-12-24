@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/aglucaci/AOC/refs/heads/develop/logo/AOC_logo.png" alt="AOC" width="400"/>
+  <img src="logo/AOC_logo_v2.svg" alt="AOC 2" width="480"/>
 </p>
 
 # Analysis of Orthologous Collections (AOC)

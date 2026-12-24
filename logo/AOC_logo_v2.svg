@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 240" width="680" height="240" role="img" aria-labelledby="t d">
+  <title id="t">AOC 2</title>
+  <desc id="d">AOC wordmark. The O is a ring of codon triplets around a phylogeny whose Test clade is highlighted.</desc>
+  <style>
+    .ink { stroke: #1d2742; }
+    .ink-fill { fill: #1d2742; }
+    @media (prefers-color-scheme: dark) {
+      .ink { stroke: #e6edf3; }
+      .ink-fill { fill: #e6edf3; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="ring" x1="232" y1="40" x2="408" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2711c"/>
+      <stop offset="0.5" stop-color="#b25bb0"/>
+      <stop offset="1" stop-color="#2f7ae5"/>
+    </linearGradient>
+    <linearGradient id="pill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7b62d6"/>
+      <stop offset="1" stop-color="#2f7ae5"/>
+    </linearGradient>
+  </defs>
+
+  <!-- A -->
+  <g class="ink" fill="none" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M40 200 L110 40 L180 200"/>
+    <path d="M70 146 H150"/>
+  </g>
+
+  <!-- O: ring of codon triplets (3 dashes, then a gap), 12 codons around -->
+  <circle cx="320" cy="120" r="80" fill="none" stroke="url(#ring)" stroke-width="22"
+          stroke-dasharray="8.4 2.4 8.4 2.4 8.4 12.09" transform="rotate(-90 320 120)"/>
+
+  <!-- Phylogeny inside the O; background branches in ink, Test clade in orange -->
+  <g transform="translate(9 0)">
+  <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <g class="ink">
+      <path d="M262 117.5 H276"/>
+      <path d="M276 90 V145"/>
+      <path d="M276 90 H312 M312 80 V100 M312 80 H352 M312 100 H352"/>
+      <path d="M276 145 H300 M300 130 V160 M300 160 H352"/>
+    </g>
+    <g stroke="#f2711c" stroke-width="7">
+      <path d="M300 130 H326 M326 120 V140 M326 120 H352 M326 140 H352"/>
+    </g>
+  </g>
+  <g>
+    <circle cx="352" cy="80" r="5.5" fill="#2f7ae5"/>
+    <circle cx="352" cy="100" r="5.5" fill="#2f7ae5"/>
+    <circle cx="352" cy="120" r="7" fill="#f2711c"/>
+    <circle cx="352" cy="140" r="7" fill="#f2711c"/>
+    <circle cx="352" cy="160" r="5.5" fill="#2f7ae5"/>
+  </g>
+  </g>
+
+  <!-- C -->
+  <path class="ink" d="M595.2 64.8 A78 78 0 1 0 595.2 175.2" fill="none" stroke-width="26" stroke-linecap="round"/>
+
+  <!-- Version 2 tag -->
+  <rect x="616" y="24" width="52" height="30" rx="15" fill="url(#pill)"/>
+  <text x="642" y="45" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="19"
+        font-weight="700" fill="#ffffff">v2</text>
+</svg>
