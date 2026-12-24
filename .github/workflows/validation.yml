@@ -28,8 +28,10 @@ jobs:
           miniforge-version: latest
       - name: Create locked environment
         run: |
-          conda install -y -n base -c conda-forge conda-lock
-          conda-lock install --name AOC envs/AOC.conda-lock.yml
+          conda install -y -n base -c conda-forge conda-lock=4.1.0
+          conda run --no-capture-output -n base conda-lock install \
+            --conda "$(conda info --base)/bin/conda" --no-mamba --no-micromamba \
+            --name AOC envs/AOC.conda-lock.yml
           conda activate AOC
           pip install --no-deps -e .
       - name: Run validation dataset

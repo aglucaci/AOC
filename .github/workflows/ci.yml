@@ -56,15 +56,29 @@ jobs:
   lockfile:
     # Fails if envs/AOC.yaml changed without regenerating the lockfile.
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
     steps:
       - uses: actions/checkout@v4
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+      - name: Install conda-lock
+        run: conda install -y -n base -c conda-forge conda-lock=4.1.0
       - name: Check lockfile matches environment spec
         run: |
-          pipx run conda-lock --version
-          pipx run conda-lock lock --check-input-hash \
+          # Use the installed Conda rather than bootstrapping a solver via api.anaconda.org.
+          conda run --no-capture-output -n base conda-lock --version
+          rc=0
+          conda run --no-capture-output -n base conda-lock lock \
+            --conda "$(conda info --base)/bin/conda" --no-mamba --no-micromamba \
+            --check-input-hash \
             -f envs/AOC.yaml --lockfile envs/AOC.conda-lock.yml \
             --virtual-package-spec envs/virtual-packages.yml \
-            -p linux-64 -p osx-64 -p osx-arm64
+            -p linux-64 -p osx-64 -p osx-arm64 || rc=$?
+          # conda-lock also documents exit 4 when no lockfile needed updating.
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 4 ]; then exit "$rc"; fi
           git diff --exit-code envs/AOC.conda-lock.yml
 
   end-to-end:
@@ -81,8 +95,10 @@ jobs:
           miniforge-version: latest
       - name: Create locked environment
         run: |
-          conda install -y -n base -c conda-forge conda-lock
-          conda-lock install --name AOC envs/AOC.conda-lock.yml
+          conda install -y -n base -c conda-forge conda-lock=4.1.0
+          conda run --no-capture-output -n base conda-lock install \
+            --conda "$(conda info --base)/bin/conda" --no-mamba --no-micromamba \
+            --name AOC envs/AOC.conda-lock.yml
       - name: Installation test
         run: |
           conda activate AOC
