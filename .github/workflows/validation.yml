@@ -43,7 +43,7 @@ jobs:
           aoc compare-hyphy --a tests/fixtures/validation/baseline --b validation_results \
             --out validation_comparison --tolerance 0.02 --fail-on-change
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: validation-comparison
           path: |
