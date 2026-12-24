@@ -62,6 +62,9 @@ RERUN_INCOMPLETE="--rerun-incomplete"
 DRYRUN=""
 
 SNAKEFILE_MAIN="workflow/Snakefile"
+PROFILE=""
+CORES_SET=0
+JOBS_SET=0
 
 WORKDIR=""
 
@@ -77,13 +80,15 @@ while [[ $# -gt 0 ]]; do
     --samples|-s)
       SAMPLES_CSV="$2"; shift 2;;
     --cores|-c)
-      CORES="$2"; shift 2;;
+      CORES="$2"; CORES_SET=1; shift 2;;
     --jobs|-j)
-      JOBS="$2"; shift 2;;
+      JOBS="$2"; JOBS_SET=1; shift 2;;
     --latency-wait)
       LATENCY_WAIT="$2"; shift 2;;
     --snakefile)
       SNAKEFILE_MAIN="$2"; shift 2;;
+    --profile)
+      PROFILE="$2"; shift 2;;
     --workdir)
       WORKDIR="$2"; shift 2;;
     --no-rerun-incomplete)
@@ -92,7 +97,7 @@ while [[ $# -gt 0 ]]; do
       DRYRUN="--dry-run"; shift 1;;
     --help|-h)
       cat <<EOF
-Usage: bash scripts/run_aoc_samples.sh --samples samples.csv [options]
+Usage: bash run_AOC.sh --samples samples.csv [options]
 
 Required:
   --samples, -s          Path to samples.csv
@@ -102,14 +107,16 @@ Options:
   --jobs, -j             Snakemake --jobs value (default: 4)
   --latency-wait         Snakemake --latency-wait (default: 60)
   --snakefile            Main Snakefile path (default: workflow/Snakefile)
+  --profile              Snakemake profile dir (e.g. profiles/local, profiles/slurm)
   --workdir              Change into this directory before running
   --no-rerun-incomplete  Disable --rerun-incomplete
   --dry-run, -n          Snakemake dry run
   --help, -h             Show this help
 
 Examples:
-  bash scripts/run_AOC.sh --samples samples.csv --cores 8 --jobs 4
-  bash scripts/run_AOC.sh -s config/samples.csv
+  bash run_AOC.sh --samples samples.csv --cores 8 --jobs 4
+  bash run_AOC.sh -s config/samples.csv
+  bash run_AOC.sh -s samples.csv --profile profiles/slurm
 EOF
       exit 0;;
     *)
@@ -152,14 +159,21 @@ run_smk () {
   # Always pass samples_csv into config for the Snakefile(s) to consume.
   local smk_args=(
     -s "${snakefile}"
-    --jobs "${JOBS}"
-    --cores "${CORES}"
     --latency-wait "${LATENCY_WAIT}"
     --printshellcmds
     --config "samples_csv=${SAMPLES_CSV}"
-    --rerun-triggers mtime
   )
 
+  # With a profile, let it control --jobs/--cores unless given explicitly.
+  if [[ -n "${PROFILE}" ]]; then
+    smk_args+=(--profile "${PROFILE}")
+  fi
+  if [[ -z "${PROFILE}" || "${JOBS_SET}" == 1 ]]; then
+    smk_args+=(--jobs "${JOBS}")
+  fi
+  if [[ -z "${PROFILE}" || "${CORES_SET}" == 1 ]]; then
+    smk_args+=(--cores "${CORES}")
+  fi
   if [[ -n "${KEEP_GOING}" ]]; then
     smk_args+=("${KEEP_GOING}")
   fi

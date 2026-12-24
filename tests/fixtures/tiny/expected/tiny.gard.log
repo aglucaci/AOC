@@ -1,0 +1,4 @@
+Partition 1: start=0, stop=402, length=402, remainder=0
+Partition 2: start=402, stop=480, length=78, remainder=0
+Partition 3: start=480, stop=1089, length=609, remainder=0
+Partition 4: start=1089, stop=1173, length=84, remainder=0

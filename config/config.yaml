@@ -16,7 +16,32 @@ hyphy: hyphy
 hyphy_mpi: HYPHYMPI
 mpirun: mpirun
 fasttree: FastTree
+iqtree: iqtree3
 macse_launcher: macse
+
+# Per-partition trees (AOC 2.2)
+# `fasttree` (FastTree -nt -gtr) is the validated default. `iqtree` uses
+# IQ-TREE with `iqtree_model`, a fixed `iqtree_seed` and `iqtree_threads`.
+# Changing the tree builder can change selection results; see docs/reproducibility.md.
+tree_builder: fasttree
+iqtree_model: GTR+F+G4
+iqtree_seed: 1
+iqtree_threads: 1
+
+# Selection engine (AOC 2.3). `hyphy-2.5` is the only engine.
+selection_engine: hyphy-2.5
+# Threads per HyPhy selection job. Unset: HyPhy chooses (it uses all cores),
+# as in earlier versions. Set it on clusters so each job uses exactly its
+# allocation (passed as CPU=N); HyPhy results vary slightly between runs
+# whether or not this is set (see docs/reproducibility.md).
+# hyphy_threads: 4
+
+# Standardized outputs (AOC 2.2): also write each standardized table as Parquet
+parquet: true
+
+# Optional container image for --software-deployment-method apptainer.
+# Must be pinned by digest, e.g. docker://ghcr.io/OWNER/aoc@sha256:<digest>.
+# container: null
 
 # Helper scripts / bundled resources
 # Only override these if you have moved files or want to use custom versions.
@@ -25,9 +50,6 @@ strike_ambigs_bf: scripts/strike-ambigs.bf
 label_tree_bf: software/LabelTrees/label-tree.bf
 make_test_list_py: scripts/make_sequence_header_map.py
 tn93_cluster_py: scripts/tn93_cluster.py
-merge_fel_py: scripts/MergeFELResults.py
-merge_meme_py: scripts/MergeMEMEResults.py
-exec_summary_py: scripts/ExecutiveSummary.py
 macse_runner: scripts/run_macse_with_heap.sh
 
 # TN93 clustering
@@ -41,7 +63,9 @@ tn93_max_seqs: 20
 preserve_test_sequences: false
 
 # GARD MPI settings
-# `gard_processors` controls the number of MPI ranks used by mpirun for GARD.
+# `gard_processors` is the maximum number of threads requested for GARD.
+# MPI ranks are taken from the threads Snakemake actually allocates, which
+# may be fewer when --cores is smaller.
 gard_processors: 4
 
 # Branch-label behavior

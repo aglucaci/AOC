@@ -10,6 +10,10 @@
 
 set -euo pipefail
 
+# NOTE: This runs the whole workflow inside ONE allocation. For per-rule
+# Slurm jobs that scale across nodes, run instead from a login node:
+#   bash run_AOC.sh --samples samples.csv --profile profiles/slurm
+
 # Go to the directory you submitted from
 cd "${SLURM_SUBMIT_DIR}"
 

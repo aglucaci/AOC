@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aoc"
+description = "Reproducible characterization of natural selection in protein-coding genes (Snakemake + HyPhy)"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.11"
+dynamic = ["version"]
+# Runtime dependencies (and the scientific executables) are provided by the
+# conda environment in envs/AOC.yaml; install this package with --no-deps.
+dependencies = []
+
+[project.scripts]
+aoc = "aoc.cli:main"
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,0 +1,13 @@
+sample,partition,method,metric,value
+tiny,2,FEL,significant_sites_FDR_0.10,0
+tiny,3,FEL,significant_sites_FDR_0.10,9
+tiny,2,MEME,significant_sites_FDR_0.10,0
+tiny,3,MEME,significant_sites_FDR_0.10,0
+tiny,2,ABSREL,significant_branches,0
+tiny,2,BUSTEDS-MH,gene_wide_pvalue,0.2207765227486738
+tiny,2,RELAX,status,skipped
+tiny,2,CFEL,status,skipped
+tiny,3,ABSREL,significant_branches,0
+tiny,3,BUSTEDS-MH,gene_wide_pvalue,0.5
+tiny,3,RELAX,status,skipped
+tiny,3,CFEL,status,skipped

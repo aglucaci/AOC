@@ -1,0 +1,2 @@
+sample_id,sequence_id,partitions,FEL_sites,MEME_sites,CFEL_sites,ABSREL_branches,BUSTEDS_MH_min_p,RELAX_min_p,problems
+BDNF-64,BDNF-64,4,42,2,25,0,0.1736502563348181,0.4603352939359666,0

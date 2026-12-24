@@ -1,0 +1,8 @@
+.git
+.github
+.snakemake
+results
+logs
+tests/tmp_output
+**/__pycache__
+*.egg-info
